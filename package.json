@@ -1,0 +1,25 @@
+{
+  "name": "obsidian-hugo-console",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Universal Obsidian Hugo Console plugin and companion server-side deployment agent",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build:shared": "npm --workspace=@hugo-console/shared run build",
+    "build:server": "npm --workspace=@hugo-console/server run build",
+    "build:plugin": "npm --workspace=@hugo-console/plugin run build",
+    "build": "npm run build:shared && npm run build:server && npm run build:plugin",
+    "typecheck": "npm --workspace=@hugo-console/shared run typecheck && npm --workspace=@hugo-console/server run typecheck && npm --workspace=@hugo-console/plugin run typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev:server": "npm run build:shared && npm --workspace=@hugo-console/server run build && node packages/server/dist/server.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

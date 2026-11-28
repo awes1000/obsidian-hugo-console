@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+packages/shared/dist/
+packages/server/dist/
+packages/plugin/main.js
+packages/plugin/main.js.map
+*.tsbuildinfo
+
+# Local env & secrets
+.env
+.env.local
+*.env
+!*.env.example
+!env.example
+
+# Test & coverage
+coverage/
+.tmp/
+tmp/
+
+# OS & editors
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/

@@ -1,0 +1,9 @@
+{
+  "id": "hugo-blog-console",
+  "name": "Hugo Blog Console",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Universal Hugo blog management console, categorized vault sync, and Hugo-compliant Markdown editor for Obsidian.",
+  "author": "Doge_King",
+  "isDesktopOnly": false
+}

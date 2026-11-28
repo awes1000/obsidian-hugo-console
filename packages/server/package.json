@@ -1,0 +1,14 @@
+{
+  "name": "@hugo-console/server",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/server.mjs"
+  },
+  "dependencies": {
+    "@hugo-console/shared": "*"
+  }
+}

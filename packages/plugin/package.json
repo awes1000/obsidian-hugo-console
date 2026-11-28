@@ -1,0 +1,17 @@
+{
+  "name": "@hugo-console/plugin",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node esbuild.config.mjs production",
+    "dev": "node esbuild.config.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@hugo-console/shared": "*"
+  },
+  "devDependencies": {
+    "obsidian": "latest"
+  }
+}
