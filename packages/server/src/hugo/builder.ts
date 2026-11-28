@@ -28,6 +28,111 @@ function formatUtcTimestamp(date: Date = new Date()): string {
   );
 }
 
+/**
+ * Builds the exact CLI binary & argument list for executing Hugo across all supported topologies:
+ * - `local`: runs `hugo` directly on host or inside an all-in-one Agent+Hugo container
+ * - `docker-exec`: runs `docker exec <container> hugo` inside a separate Hugo container with path translation
+ * - `docker-run`: runs an ephemeral `docker run --rm ... <image>` Hugo container on demand
+ */
+export function buildHugoInvocation(
+  config: Pick<
+    ServerConfig,
+    | 'buildMode'
+    | 'hugoBin'
+    | 'hugoArgs'
+    | 'baseURL'
+    | 'srcDir'
+    | 'siteDir'
+    | 'destDir'
+    | 'outputMode'
+    | 'dockerBin'
+    | 'dockerContainer'
+    | 'dockerImage'
+    | 'dockerSrcDir'
+    | 'dockerOutputDir'
+  >,
+  destination: string,
+  dryRun: boolean
+): { bin: string; args: string[]; cwd: string } {
+  const hugoFlags = [...config.hugoArgs];
+  if (config.baseURL) {
+    hugoFlags.push('--baseURL', config.baseURL);
+  }
+
+  if (config.buildMode === 'docker-exec') {
+    if (!config.dockerContainer) {
+      throw new Error('HUGO_DOCKER_CONTAINER is required when HUGO_BUILD_MODE=docker-exec');
+    }
+    const containerSrc = config.dockerSrcDir || '/src';
+    const containerDest = translateDestinationForContainer(config, destination, dryRun);
+    return {
+      bin: config.dockerBin,
+      args: [
+        'exec',
+        '-w',
+        containerSrc,
+        config.dockerContainer,
+        config.hugoBin,
+        ...hugoFlags,
+        '--destination',
+        containerDest
+      ],
+      cwd: config.srcDir
+    };
+  }
+
+  if (config.buildMode === 'docker-run') {
+    if (!config.dockerImage) {
+      throw new Error('HUGO_DOCKER_IMAGE is required when HUGO_BUILD_MODE=docker-run');
+    }
+    const containerSrc = config.dockerSrcDir || '/src';
+    const containerDest = config.dockerOutputDir || '/out';
+    return {
+      bin: config.dockerBin,
+      args: [
+        'run',
+        '--rm',
+        '-v',
+        `${config.srcDir}:${containerSrc}:ro`,
+        '-v',
+        `${destination}:${containerDest}`,
+        '-w',
+        containerSrc,
+        config.dockerImage,
+        ...hugoFlags,
+        '--destination',
+        containerDest
+      ],
+      cwd: config.srcDir
+    };
+  }
+
+  // Default: local / in-container hugo binary
+  return {
+    bin: config.hugoBin,
+    args: [...hugoFlags, '--destination', destination],
+    cwd: config.srcDir
+  };
+}
+
+function translateDestinationForContainer(
+  config: Pick<ServerConfig, 'outputMode' | 'siteDir' | 'destDir' | 'dockerOutputDir'>,
+  destination: string,
+  dryRun: boolean
+): string {
+  if (dryRun) {
+    return `/tmp/hugo-console-dryrun-${path.basename(destination)}`;
+  }
+  const containerOutRoot = (config.dockerOutputDir || '/site').replace(/\/+$/, '');
+  const localRoot = config.outputMode === 'releases' ? config.siteDir : config.destDir;
+  const rel = path.relative(localRoot, destination).replace(/\\/g, '/');
+  if (!rel || rel === '.') return containerOutRoot;
+  if (rel.startsWith('..')) {
+    return `${containerOutRoot}/${path.basename(destination)}`;
+  }
+  return `${containerOutRoot}/${rel}`;
+}
+
 export class HugoBuilder {
   private readonly history: BuildJob[] = [];
   private queue: Promise<void> = Promise.resolve();
@@ -46,6 +151,19 @@ export class HugoBuilder {
       return this.cachedHugoVersion;
     }
     try {
+      if (this.config.buildMode === 'docker-exec' && this.config.dockerContainer) {
+        const { stdout } = await execFileAsync(
+          this.config.dockerBin,
+          ['exec', this.config.dockerContainer, this.config.hugoBin, 'version'],
+          { timeout: 5000 }
+        );
+        this.cachedHugoVersion = `${stdout.trim().split(/\r?\n/)[0]} (docker:${this.config.dockerContainer})`;
+        return this.cachedHugoVersion;
+      }
+      if (this.config.buildMode === 'docker-run' && this.config.dockerImage) {
+        this.cachedHugoVersion = `docker-image:${this.config.dockerImage}`;
+        return this.cachedHugoVersion;
+      }
       const { stdout } = await execFileAsync(this.config.hugoBin, ['version'], { timeout: 5000 });
       this.cachedHugoVersion = stdout.trim().split(/\r?\n/)[0] || null;
       return this.cachedHugoVersion;
@@ -114,7 +232,10 @@ export class HugoBuilder {
     const startMs = Date.now();
     job.status = 'running';
     job.startedAt = new Date(startMs).toISOString();
-    this.log(job, `Build started (mode=${this.config.outputMode}, dryRun=${job.dryRun})`);
+    this.log(
+      job,
+      `Build started (outputMode=${this.config.outputMode}, buildMode=${this.config.buildMode}, dryRun=${job.dryRun})`
+    );
 
     try {
       // 1. Optional Git snapshot before non-dryRun build
@@ -140,12 +261,11 @@ export class HugoBuilder {
         const relRoot = path.join(this.config.siteDir, 'releases');
         await fs.mkdir(relRoot, { recursive: true });
         destination = path.join(relRoot, releaseId);
-        // Ensure unique timestamp folder if multiple builds happen within 1 second
         try {
           await fs.access(destination);
           destination = `${destination}-${crypto.randomBytes(2).toString('hex')}`;
         } catch {
-          // does not exist yet
+          // unique
         }
       } else {
         destination = this.config.destDir;
@@ -166,7 +286,6 @@ export class HugoBuilder {
       }
 
       if (outcome.exitCode !== 0) {
-        // Clean up failed release directory so broken releases never linger
         if (!job.dryRun && this.config.outputMode === 'releases') {
           await fs.rm(destination, { recursive: true, force: true }).catch(() => {});
         }
@@ -178,11 +297,13 @@ export class HugoBuilder {
         );
       }
 
-      // 4. Verify index.html & count output
-      const stats = await this.countOutputFiles(destination);
-      job.pageCount = stats.htmlCount;
-      job.fileCount = stats.fileCount;
-      this.log(job, `Built ${stats.htmlCount} HTML pages (${stats.fileCount} total files)`);
+      // 4. Count output (skip local count if docker-exec dryRun wrote inside container /tmp)
+      if (!(job.dryRun && this.config.buildMode === 'docker-exec')) {
+        const stats = await this.countOutputFiles(destination);
+        job.pageCount = stats.htmlCount;
+        job.fileCount = stats.fileCount;
+        this.log(job, `Built ${stats.htmlCount} HTML pages (${stats.fileCount} total files)`);
+      }
 
       if (job.dryRun) {
         if (tmpDryRunDir) {
@@ -213,7 +334,6 @@ export class HugoBuilder {
         job.status = 'success';
         this.log(job, `Release ${actualReleaseId} is now live`);
       } else {
-        // directory or command mode
         const postOk = await this.reloadAndHealthCheck(job);
         if (!postOk) {
           throw new Error('Post-build reload/healthcheck failed');
@@ -250,7 +370,10 @@ export class HugoBuilder {
       return this.runMockBuild(destination);
     }
 
-    if (this.config.outputMode === 'command' && this.config.buildCmd) {
+    if (
+      (this.config.buildMode === 'command' || this.config.outputMode === 'command') &&
+      this.config.buildCmd
+    ) {
       try {
         const { stdout, stderr } = await execAsync(this.config.buildCmd, {
           cwd: this.config.srcDir,
@@ -273,14 +396,10 @@ export class HugoBuilder {
       }
     }
 
-    const args = [...this.config.hugoArgs, '--destination', destination];
-    if (this.config.baseURL) {
-      args.push('--baseURL', this.config.baseURL);
-    }
-
+    const invocation = buildHugoInvocation(this.config, destination, dryRun);
     try {
-      const { stdout, stderr } = await execFileAsync(this.config.hugoBin, args, {
-        cwd: this.config.srcDir,
+      const { stdout, stderr } = await execFileAsync(invocation.bin, invocation.args, {
+        cwd: invocation.cwd,
         maxBuffer: 10 * 1024 * 1024
       });
       return { exitCode: 0, stdout, stderr };
@@ -294,10 +413,6 @@ export class HugoBuilder {
     }
   }
 
-  /**
-   * Built-in mock Hugo builder for local verification on machines without the `hugo` binary.
-   * Validates config profile and generates a minimal static HTML output tree.
-   */
   private async runMockBuild(destination: string): Promise<{ exitCode: number; stdout: string; stderr: string }> {
     const manifest = await this.fileStore.listManifest();
     const profile = manifest.siteProfile;
@@ -361,8 +476,6 @@ export class HugoBuilder {
     const absTarget = path.join(this.config.siteDir, 'releases', releaseId);
 
     if (process.platform === 'win32') {
-      // On Windows without Developer Mode, relative dir symlinks may require elevation;
-      // try relative symlink first, fall back to junction for seamless local Windows testing.
       const tmpLink = `${currentPath}.tmp-${Date.now()}`;
       try {
         await fs.symlink(relTarget, tmpLink, 'dir');
@@ -374,7 +487,6 @@ export class HugoBuilder {
       return;
     }
 
-    // POSIX: atomic symlink swap using strictly relative target `releases/<TS>`
     const tmpLink = `${currentPath}.tmp-${process.pid}-${Date.now()}`;
     await fs.symlink(`releases/${releaseId}`, tmpLink);
     await fs.rename(tmpLink, currentPath);
@@ -510,9 +622,14 @@ export class HugoBuilder {
       return res.ok;
     }
 
+    const headers: Record<string, string> = {};
+    if (this.config.healthCheckHostHeader) {
+      headers.Host = this.config.healthCheckHostHeader;
+    }
+
     for (let attempt = 1; attempt <= 5; attempt++) {
       try {
-        const resp = await fetch(this.config.healthCheckUrl, { method: 'GET' });
+        const resp = await fetch(this.config.healthCheckUrl, { method: 'GET', headers });
         if (resp.status >= 200 && resp.status < 400) {
           this.log(job, `Healthcheck OK: HTTP ${resp.status}`);
           return true;

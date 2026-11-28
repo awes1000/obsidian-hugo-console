@@ -1,0 +1,63 @@
+# Scenario 1 (Recommended): Hugo Console Agent + Built-in Hugo Extended in Docker
+# Shares the static output volume (`blog-site`) with Nginx/OpenResty/Caddy via relative symlink `current -> releases/<TS>`.
+#
+# Usage:
+#   1) Update volume paths and HUGO_PUBLIC_URL below
+#   2) docker compose up -d --build
+#   3) docker compose logs hugo-agent   # Copy the auto-generated Bearer token & Obsidian data.json template!
+#   4) Re-print config anytime: docker compose exec hugo-agent node /app/server.mjs --print-plugin-config
+
+services:
+  hugo-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        INSTALL_HUGO: "true"
+        HUGO_VERSION: "${HUGO_VERSION:-0.146.0}"
+    container_name: hugo-console-agent
+    restart: unless-stopped
+    ports:
+      # Bind to 127.0.0.1 behind host Nginx/OpenResty/Caddy TLS reverse proxy
+      - "127.0.0.1:8082:8082"
+    environment:
+      HUGO_CONSOLE_HOST: "0.0.0.0"
+      HUGO_CONSOLE_PORT: "8082"
+      # Leave empty (or AUTO) to auto-generate a 64-hex random token persisted in /data/auth-token
+      HUGO_CONSOLE_TOKEN: "${HUGO_CONSOLE_TOKEN:-AUTO}"
+      # External HTTPS URL that Obsidian will connect to (used for generating plugin data.json template)
+      HUGO_PUBLIC_URL: "${HUGO_PUBLIC_URL:-https://sync.example.com}"
+      HUGO_SRC_DIR: "/blog/src"
+      HUGO_SITE_DIR: "/blog/site"
+      HUGO_DATA_DIR: "/data"
+      HUGO_OUTPUT_MODE: "releases"
+      HUGO_BUILD_MODE: "local"
+      HUGO_KEEP_RELEASES: "5"
+      # Optional: health-check the static web container over Docker network (no reload needed for relative symlinks!)
+      HUGO_HEALTHCHECK_URL: "http://blog-web:80/"
+      # HUGO_HEALTHCHECK_HOST: "blog.example.com"
+      HUGO_GIT_ENABLED: "true"
+    volumes:
+      # Replace with your actual Hugo source directory on host
+      - "${HOST_HUGO_SRC_DIR:-./blog-src}:/blog/src"
+      # Shared static site output (contains releases/ and relative symlink current -> releases/<TS>)
+      - blog-site:/blog/site
+      # Persistent agent auth token & Obsidian config template
+      - agent-data:/data
+
+  # Example static web container serving /www/blog-site/current directly
+  # (If you already run host Nginx / 1Panel OpenResty, remove this service and bind-mount host output dir to /blog/site!)
+  blog-web:
+    image: nginx:alpine
+    container_name: hugo-blog-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8088:80"
+    volumes:
+      - blog-site:/usr/share/nginx/html:ro
+    command: >
+      sh -c "printf 'server { listen 80; root /usr/share/nginx/html/current; index index.html; location / { try_files \$uri \$uri/ =404; } }\n' > /etc/nginx/conf.d/default.conf && exec nginx -g 'daemon off;'"
+
+volumes:
+  blog-site:
+  agent-data:

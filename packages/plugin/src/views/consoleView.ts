@@ -20,6 +20,7 @@ import {
 import type { TrashedPostEntry } from '../vault/trashStore.js';
 import { ConfirmModal, TrashPreviewModal } from '../editor/confirmModal.js';
 import { FrontMatterModal } from '../editor/frontmatterModal.js';
+import { ImportConfigModal } from '../editor/importConfigModal.js';
 import { LinterModal } from '../editor/linterModal.js';
 import { RenameSlugModal } from '../editor/renameSlugModal.js';
 import { renderVisualConfigEditor } from './configEditor.js';
@@ -168,6 +169,41 @@ export class HugoConsoleView extends ItemView {
     }
 
     const body = root.createDiv({ cls: 'hugo-body' });
+
+    // Quick onboarding banner when token is unset or vault has not been initialized yet
+    const needsSetup = !this.plugin.settings.apiToken.trim();
+    const emptyVault = (this.index?.allEditablePaths.size ?? 0) === 0;
+    if (needsSetup || emptyVault) {
+      const setupCard = body.createDiv({ cls: 'hugo-card hugo-mb' });
+      setupCard.createEl('h4', {
+        text: needsSetup ? '首次使用：导入服务端配置样板' : '已连接服务端：点击一键拉取初始化 Vault'
+      });
+      setupCard.createDiv({
+        text: needsSetup
+          ? '粘贴服务端部署完成后给出的随机密钥配置样板（JSON），或直接将样板写入 .obsidian/plugins/hugo-blog-console/data.json 后重载即可开始使用。'
+          : '当前 Vault 尚未拉取站点内容，点击下方按钮即可从服务端拉取全部可编辑目录（content/config/assets/i18n/layouts/static 等）。',
+        cls: 'hugo-muted hugo-mb'
+      });
+      const setupActions = setupCard.createDiv({ cls: 'hugo-header-actions' });
+      const importBtn = setupActions.createEl('button', {
+        text: '粘贴配置样板一键导入',
+        cls: needsSetup ? 'mod-cta' : ''
+      });
+      importBtn.addEventListener('click', () => {
+        new ImportConfigModal(this.app, this.plugin, () => this.refreshAndRender()).open();
+      });
+      if (!needsSetup && emptyVault) {
+        const initPullBtn = setupActions.createEl('button', {
+          text: '一键拉取初始化 Vault',
+          cls: 'mod-cta'
+        });
+        initPullBtn.addEventListener('click', async () => {
+          await this.plugin.applyRecommendedVaultSettings();
+          await this.plugin.runSync({ mode: 'pull-only', autoBuild: false });
+          await this.refreshAndRender();
+        });
+      }
+    }
 
     if (this.activeTab === 'posts') this.renderPostsTab(body);
     else if (this.activeTab === 'pages') this.renderPagesTab(body);

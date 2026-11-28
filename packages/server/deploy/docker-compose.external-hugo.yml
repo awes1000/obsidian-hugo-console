@@ -1,0 +1,53 @@
+# Scenario 2: Hugo runs in a SEPARATE Docker container (e.g. hugomods/hugo), Agent runs in its own Docker container
+# Agent delegates builds via `HUGO_BUILD_MODE=docker-exec` (or `docker-run`) with container path mapping.
+#
+# Note: Only mount /var/run/docker.sock when delegating builds to an external Hugo container.
+#       Prefer Scenario 1 (built-in Hugo inside Agent image) if you want zero Docker socket access.
+
+services:
+  hugo-runner:
+    image: hugomods/hugo:exts-0.146.0
+    container_name: hugo-builder
+    restart: unless-stopped
+    entrypoint: ["sh", "-c", "trap 'exit 0' TERM INT; while :; do sleep 3600; done"]
+    volumes:
+      - "${HOST_HUGO_SRC_DIR:-./blog-src}:/src:ro"
+      - "${HOST_HUGO_SITE_DIR:-./blog-site}:/site"
+
+  hugo-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        INSTALL_HUGO: "false"
+        INSTALL_DOCKER_CLI: "true"
+    container_name: hugo-console-agent
+    restart: unless-stopped
+    depends_on:
+      - hugo-runner
+    ports:
+      - "127.0.0.1:8082:8082"
+    environment:
+      HUGO_CONSOLE_HOST: "0.0.0.0"
+      HUGO_CONSOLE_PORT: "8082"
+      HUGO_CONSOLE_TOKEN: "${HUGO_CONSOLE_TOKEN:-AUTO}"
+      HUGO_PUBLIC_URL: "${HUGO_PUBLIC_URL:-https://sync.example.com}"
+      HUGO_SRC_DIR: "/blog/src"
+      HUGO_SITE_DIR: "/blog/site"
+      HUGO_DATA_DIR: "/data"
+      HUGO_OUTPUT_MODE: "releases"
+      # Delegate `hugo` execution into the sibling `hugo-builder` container with path mapping
+      HUGO_BUILD_MODE: "docker-exec"
+      HUGO_DOCKER_CONTAINER: "hugo-builder"
+      HUGO_DOCKER_SRC_DIR: "/src"
+      HUGO_DOCKER_OUTPUT_DIR: "/site"
+      HUGO_KEEP_RELEASES: "5"
+      HUGO_GIT_ENABLED: "true"
+    volumes:
+      - "${HOST_HUGO_SRC_DIR:-./blog-src}:/blog/src"
+      - "${HOST_HUGO_SITE_DIR:-./blog-site}:/blog/site"
+      - agent-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  agent-data:

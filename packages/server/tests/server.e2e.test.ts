@@ -111,25 +111,30 @@ timeZone = "UTC"
 async function startTestApp(overrides: Partial<ServerConfig>): Promise<{ app: HugoConsoleApp; baseUrl: string }> {
   const srcDir = overrides.srcDir ?? (await createTempDir('hugo-src-'));
   const siteDir = overrides.siteDir ?? (await createTempDir('hugo-site-'));
+  const dataDir = overrides.dataDir ?? (await createTempDir('hugo-data-'));
   const destDir = overrides.destDir ?? path.join(srcDir, 'public');
 
   const config: ServerConfig = {
     host: '127.0.0.1',
     port: 0,
     token: TOKEN,
+    dataDir,
     srcDir,
     outputMode: 'directory',
     destDir,
     siteDir,
     keepReleases: 2,
+    buildMode: 'local',
     hugoBin: 'hugo',
     hugoArgs: ['--minify'],
+    dockerBin: 'docker',
     gitEnabled: true,
     gitAuthorName: 'Test Bot',
     gitAuthorEmail: 'test@localhost',
     corsOrigin: '*',
     maxBodyBytes: 8 * 1024 * 1024,
     mockBuild: true,
+    printConfigOnStart: false,
     ...overrides
   };
 

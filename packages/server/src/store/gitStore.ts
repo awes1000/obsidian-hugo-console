@@ -38,7 +38,7 @@ export class HugoGitStore {
   }
 
   private async runGit(args: string[]): Promise<{ stdout: string; stderr: string }> {
-    return execFileAsync('git', ['-C', this.srcDir, ...args], {
+    return execFileAsync('git', ['-c', 'safe.directory=*', '-C', this.srcDir, ...args], {
       maxBuffer: 10 * 1024 * 1024
     });
   }

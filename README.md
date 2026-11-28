@@ -85,10 +85,24 @@ node packages\server\dist\server.mjs
    - 点击 **一键应用 Vault 写作设置**
 5. 点击左侧地球图标打开 **Hugo 控制台** → 切换到 **同步** 分栏 → 点击 **仅拉取远端 (初始化 Vault)**，即可把站点全部可编辑目录按文件夹分类同步到本地 Vault。
 
+## 独立交付打包（分离服务端与插件项目）
+
+开发期通过 `packages/shared` 共享协议与 Hugo 解析引擎；发布部署时通过独立打包脚本完全解耦为两个零互相依赖的交付包：
+
+```powershell
+npm run package:plugin   # 生成独立 Obsidian 插件包 -> release/obsidian-hugo-blog-console/
+npm run package:server   # 生成独立服务端部署包    -> release/hugo-console-agent/
+npm run package:all      # 一次打包全部两个独立交付物
+```
+
+- **Obsidian 插件独立交付物**（[packages/plugin/README.md](packages/plugin/README.md)）：仅需 `main.js`、`manifest.json`、`styles.css`，放入现有 Obsidian Vault 的 `.obsidian/plugins/hugo-blog-console/` 后，直接写入服务端输出的 `data.json`（或在插件内点击「粘贴配置样板一键导入」）并拉取初始化即可使用。
+- **服务端 Agent 独立交付物**（[packages/server/README.md](packages/server/README.md)）：支持 **Docker 一体化（Agent + Hugo Extended）**、**Hugo 独立 Docker 容器（`docker-exec` / `docker-run`）** 及 **裸机 systemd** 部署；首次启动或安装自动生成 64 位随机 Bearer Token 并输出可直接填入 Obsidian 的 `data.json` 样板。
+
 ## 生产服务器部署模板
 
-通用 Linux 服务器部署参考位于 `packages/server/deploy/`：
-- `env.example`：完整环境变量说明
-- `hugo-console-agent.service`：systemd 守护单元模板
+通用部署文件位于 `packages/server/deploy/`（并在 `npm run package:server` 后打包到 `release/hugo-console-agent/`）：
+- `Dockerfile` / `docker-entrypoint.sh`：支持内嵌 Hugo Extended 或精简 Agent 镜像
+- `docker-compose.yml`：Agent + 内置 Hugo + Nginx 静态站点一体化编排
+- `docker-compose.external-hugo.yml`：Hugo 运行于独立容器、Agent 通过 `docker-exec` 联动构建
+- `env.example` / `hugo-console-agent.service` / `install.sh`：裸机 systemd 自动化安装（含随机密钥与插件样板输出）
 - `nginx.conf.example` / `caddy.conf.example`：TLS 反代配置示例
-- `install.sh`：通用安装脚本

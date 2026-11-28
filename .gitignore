@@ -6,6 +6,7 @@ packages/shared/dist/
 packages/server/dist/
 packages/plugin/main.js
 packages/plugin/main.js.map
+release/
 *.tsbuildinfo
 
 # Local env & secrets

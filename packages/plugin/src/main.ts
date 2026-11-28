@@ -14,6 +14,7 @@ import {
 } from './editor/codeFileView.js';
 import { FrontMatterModal } from './editor/frontmatterModal.js';
 import { handleHugoEditorDrop, handleHugoEditorPaste } from './editor/imagePasteHandler.js';
+import { ImportConfigModal } from './editor/importConfigModal.js';
 import { LinterModal } from './editor/linterModal.js';
 import { NewPostModal } from './editor/newPostModal.js';
 import {
@@ -331,6 +332,14 @@ export default class HugoBlogConsolePlugin extends Plugin {
       id: 'new-hugo-post',
       name: 'Hugo: 新建文章 (Page Bundle)',
       callback: () => void this.openNewPostModal()
+    });
+
+    this.addCommand({
+      id: 'import-server-config-template',
+      name: 'Hugo: 导入服务端配置样板并拉取初始化',
+      callback: () => {
+        new ImportConfigModal(this.app, this, () => this.refreshOpenConsoleViews()).open();
+      }
     });
 
     this.addCommand({

@@ -1,5 +1,6 @@
 import { App, Notice, PluginSettingTab, Setting } from 'obsidian';
 import type { FrontMatterPreset, HugoSiteProfile } from '@hugo-console/shared';
+import { ImportConfigModal } from './editor/importConfigModal.js';
 import type HugoBlogConsolePlugin from './main.js';
 
 export const NON_WRITING_SITE_FOLDERS = [
@@ -70,6 +71,18 @@ export class HugoConsoleSettingTab extends PluginSettingTab {
 
     // 1. Server Connection
     containerEl.createEl('h3', { text: '服务端联动连接' });
+
+    new Setting(containerEl)
+      .setName('粘贴服务端配置样板（推荐）')
+      .setDesc('直接粘贴服务端部署完成后生成的 JSON 样板，自动填入地址与密钥并可一键拉取初始化整个 Vault')
+      .addButton((btn) =>
+        btn
+          .setButtonText('一键导入配置样板')
+          .setCta()
+          .onClick(() => {
+            new ImportConfigModal(this.app, this.plugin, () => this.display()).open();
+          })
+      );
 
     new Setting(containerEl)
       .setName('服务端地址 (Server URL)')
