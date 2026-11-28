@@ -14,7 +14,10 @@
     "typecheck": "npm --workspace=@hugo-console/shared run typecheck && npm --workspace=@hugo-console/server run typecheck && npm --workspace=@hugo-console/plugin run typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
-    "dev:server": "npm run build:shared && npm --workspace=@hugo-console/server run build && node packages/server/dist/server.mjs"
+    "dev:server": "npm run build:shared && npm --workspace=@hugo-console/server run build && node packages/server/dist/server.mjs",
+    "local:setup": "node scripts/setup-local-env.mjs --reset",
+    "local:server": "node scripts/start-local-server.mjs",
+    "local:verify": "node scripts/verify-local-env.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
