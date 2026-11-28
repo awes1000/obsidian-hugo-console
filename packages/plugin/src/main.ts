@@ -24,6 +24,7 @@ import {
 import { HugoSyncEngine, type SyncExecutionOptions } from './sync/engine.js';
 import { convertFlatPostToBundle, togglePostDraft } from './vault/bundleOps.js';
 import { VaultIndexer, type VaultIndex } from './vault/indexer.js';
+import { LocalTrashStore } from './vault/trashStore.js';
 import { HUGO_CONSOLE_VIEW_TYPE, HugoConsoleView } from './views/consoleView.js';
 
 export default class HugoBlogConsolePlugin extends Plugin {
@@ -31,6 +32,7 @@ export default class HugoBlogConsolePlugin extends Plugin {
   apiClient!: HugoApiClient;
   syncEngine!: HugoSyncEngine;
   indexer!: VaultIndexer;
+  trashStore!: LocalTrashStore;
 
   private cachedIndex: VaultIndex | null = null;
   private statusBarEl: HTMLElement | null = null;
@@ -49,6 +51,7 @@ export default class HugoBlogConsolePlugin extends Plugin {
     const pluginDir = this.manifest.dir || `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
     this.syncEngine = new HugoSyncEngine(this.app, this.apiClient, pluginDir);
     this.indexer = new VaultIndexer(this.app);
+    this.trashStore = new LocalTrashStore(this.app.vault.adapter, pluginDir);
 
     // Register main Hugo Console view
     this.registerView(HUGO_CONSOLE_VIEW_TYPE, (leaf) => new HugoConsoleView(leaf, this));

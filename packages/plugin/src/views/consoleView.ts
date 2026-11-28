@@ -13,11 +13,12 @@ import type { ConflictChoice } from '../sync/engine.js';
 import type { IndexedPost, VaultIndex } from '../vault/indexer.js';
 import {
   convertFlatPostToBundle,
-  deletePostSafely,
   ensureAllEditableFolders,
   renamePostSlug,
   togglePostDraft
 } from '../vault/bundleOps.js';
+import type { TrashedPostEntry } from '../vault/trashStore.js';
+import { ConfirmModal, TrashPreviewModal } from '../editor/confirmModal.js';
 import { FrontMatterModal } from '../editor/frontmatterModal.js';
 import { LinterModal } from '../editor/linterModal.js';
 import { RenameSlugModal } from '../editor/renameSlugModal.js';
@@ -26,6 +27,7 @@ import { renderVisualConfigEditor } from './configEditor.js';
 export const HUGO_CONSOLE_VIEW_TYPE = 'hugo-blog-console-view';
 
 type ConsoleTab = 'posts' | 'pages' | 'site' | 'sync' | 'deploy';
+type PostStatusFilter = 'all' | 'published' | 'draft' | 'issues' | 'trash';
 
 const CATEGORY_LABELS: Record<VaultCategory, string> = {
   posts: '文章 (content/<section>)',
@@ -43,10 +45,11 @@ const CATEGORY_LABELS: Record<VaultCategory, string> = {
 export class HugoConsoleView extends ItemView {
   private activeTab: ConsoleTab = 'posts';
   private index: VaultIndex | null = null;
+  private trashedPosts: TrashedPostEntry[] = [];
 
   // Posts tab filter state
   private postSearch = '';
-  private postStatusFilter: 'all' | 'published' | 'draft' | 'issues' = 'all';
+  private postStatusFilter: PostStatusFilter = 'all';
   private postSectionFilter = 'all';
   private postTagFilter = '';
 
@@ -88,7 +91,12 @@ export class HugoConsoleView extends ItemView {
   }
 
   async refreshLocalIndex(): Promise<void> {
-    this.index = await this.plugin.getVaultIndex(true);
+    const [idx, trashed] = await Promise.all([
+      this.plugin.getVaultIndex(true),
+      this.plugin.trashStore.list()
+    ]);
+    this.index = idx;
+    this.trashedPosts = trashed;
   }
 
   async refreshAndRender(): Promise<void> {
@@ -183,18 +191,50 @@ export class HugoConsoleView extends ItemView {
   private renderPostsTab(container: HTMLElement): void {
     if (!this.index) return;
 
+    // Quick category/status pills including dedicated local-only Trash category
+    const publishedCount = this.index.posts.filter((p) => !p.draft).length;
+    const draftCount = this.index.posts.filter((p) => p.draft).length;
+    const issueCount = this.index.posts.filter(
+      (p) => p.lint.errorCount + p.lint.warningCount > 0
+    ).length;
+
+    const statusPills = container.createDiv({ cls: 'hugo-status-pills hugo-mb' });
+    const pillDefs: Array<{ id: PostStatusFilter; label: string }> = [
+      { id: 'all', label: `全部 (${this.index.posts.length})` },
+      { id: 'published', label: `已发布 (${publishedCount})` },
+      { id: 'draft', label: `草稿 (${draftCount})` },
+      { id: 'issues', label: `告警 (${issueCount})` },
+      { id: 'trash', label: `回收站 (${this.trashedPosts.length})` }
+    ];
+    for (const pill of pillDefs) {
+      const btn = statusPills.createEl('button', {
+        text: pill.label,
+        cls: `hugo-chip ${this.postStatusFilter === pill.id ? 'hugo-chip-active' : ''}`
+      });
+      btn.addEventListener('click', () => {
+        this.postStatusFilter = pill.id;
+        this.render();
+      });
+    }
+
     // Filter bar
     const filters = container.createDiv({ cls: 'hugo-filter-bar' });
 
     const searchInput = filters.createEl('input', {
       type: 'search',
-      placeholder: '搜索标题 / Slug / 标签...',
+      placeholder:
+        this.postStatusFilter === 'trash' ? '搜索回收站标题 / 原路径...' : '搜索标题 / Slug / 标签...',
       value: this.postSearch
     });
     searchInput.addEventListener('input', () => {
       this.postSearch = searchInput.value;
       this.render();
     });
+
+    if (this.postStatusFilter === 'trash') {
+      this.renderTrashList(container);
+      return;
+    }
 
     const sectionSelect = filters.createEl('select');
     sectionSelect.createEl('option', { value: 'all', text: '全部栏目' });
@@ -204,17 +244,6 @@ export class HugoConsoleView extends ItemView {
     sectionSelect.value = this.postSectionFilter;
     sectionSelect.addEventListener('change', () => {
       this.postSectionFilter = sectionSelect.value;
-      this.render();
-    });
-
-    const statusSelect = filters.createEl('select');
-    statusSelect.createEl('option', { value: 'all', text: '全部状态' });
-    statusSelect.createEl('option', { value: 'published', text: '已发布' });
-    statusSelect.createEl('option', { value: 'draft', text: '草稿' });
-    statusSelect.createEl('option', { value: 'issues', text: '存在格式告警' });
-    statusSelect.value = this.postStatusFilter;
-    statusSelect.addEventListener('change', () => {
-      this.postStatusFilter = statusSelect.value as typeof this.postStatusFilter;
       this.render();
     });
 
@@ -256,6 +285,109 @@ export class HugoConsoleView extends ItemView {
     const list = container.createDiv({ cls: 'hugo-post-list' });
     for (const post of filtered) {
       this.renderPostCard(list, post);
+    }
+  }
+
+  private renderTrashList(container: HTMLElement): void {
+    const banner = container.createDiv({ cls: 'hugo-trash-banner hugo-mb' });
+    banner.createSpan({
+      text: '回收站仅本地标记可见，绝不同步到服务端。处于回收站中的文章再次删除即为永久删除。'
+    });
+    if (this.trashedPosts.length > 0) {
+      const emptyBtn = banner.createEl('button', { text: '清空回收站', cls: 'hugo-btn-danger' });
+      emptyBtn.addEventListener('click', () => {
+        new ConfirmModal(this.app, {
+          title: '确认清空本地回收站？',
+          message: `将永久删除回收站中的全部 ${this.trashedPosts.length} 篇文章及其附件，此操作不可撤销。`,
+          confirmText: '永久清空',
+          danger: true,
+          onConfirm: async () => {
+            const count = await this.plugin.trashStore.emptyTrash();
+            new Notice(`已永久清空回收站（共 ${count} 篇）`);
+            await this.refreshAndRender();
+          }
+        }).open();
+      });
+    }
+
+    const q = this.postSearch.trim().toLowerCase();
+    const filtered = this.trashedPosts.filter((t) => {
+      if (!q) return true;
+      const hay = `${t.title} ${t.originalPath} ${t.tags.join(' ')} ${t.categories.join(' ')}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    if (filtered.length === 0) {
+      container.createDiv({ text: '本地回收站为空。', cls: 'hugo-empty' });
+      return;
+    }
+
+    const list = container.createDiv({ cls: 'hugo-post-list' });
+    for (const entry of filtered) {
+      const card = list.createDiv({ cls: 'hugo-card' });
+
+      const head = card.createDiv({ cls: 'hugo-card-head' });
+      const titleEl = head.createEl('a', { text: entry.title, cls: 'hugo-post-title' });
+      titleEl.addEventListener('click', async (e) => {
+        e.preventDefault();
+        const md = await this.plugin.trashStore.readTrashedMarkdown(entry);
+        new TrashPreviewModal(this.app, entry.title, entry.originalPath, md, async () => {
+          const restoredPath = await this.plugin.trashStore.restore(entry.id);
+          new Notice(`已恢复文章：${restoredPath}`);
+          await this.refreshAndRender();
+        }).open();
+      });
+
+      const badges = head.createDiv({ cls: 'hugo-badges' });
+      badges.createSpan({ text: '仅本地回收站', cls: 'hugo-badge hugo-badge-err' });
+      badges.createSpan({ text: entry.section, cls: 'hugo-badge' });
+      if (entry.files.length > 1) {
+        badges.createSpan({ text: `${entry.files.length} 个文件`, cls: 'hugo-badge' });
+      }
+
+      const meta = card.createDiv({ cls: 'hugo-card-meta' });
+      meta.createSpan({ text: `移入时间：${entry.deletedAt.slice(0, 19).replace('T', ' ')}` });
+      meta.createSpan({ text: entry.originalPath, cls: 'hugo-code-tag' });
+      if (entry.tags.length > 0) {
+        meta.createSpan({ text: `#${entry.tags.join(' #')}`, cls: 'hugo-muted' });
+      }
+
+      const actions = card.createDiv({ cls: 'hugo-card-actions' });
+      const previewBtn = actions.createEl('button', { text: '预览' });
+      previewBtn.addEventListener('click', async () => {
+        const md = await this.plugin.trashStore.readTrashedMarkdown(entry);
+        new TrashPreviewModal(this.app, entry.title, entry.originalPath, md, async () => {
+          const restoredPath = await this.plugin.trashStore.restore(entry.id);
+          new Notice(`已恢复文章：${restoredPath}`);
+          await this.refreshAndRender();
+        }).open();
+      });
+
+      const restoreBtn = actions.createEl('button', { text: '恢复文章', cls: 'mod-cta' });
+      restoreBtn.addEventListener('click', async () => {
+        try {
+          const restoredPath = await this.plugin.trashStore.restore(entry.id);
+          new Notice(`已恢复文章至：${restoredPath}`);
+          await this.refreshAndRender();
+        } catch (err) {
+          new Notice(`恢复失败：${err instanceof Error ? err.message : String(err)}`);
+        }
+      });
+
+      const permDelBtn = actions.createEl('button', { text: '永久删除', cls: 'hugo-btn-danger' });
+      permDelBtn.addEventListener('click', () => {
+        new ConfirmModal(this.app, {
+          title: '确认永久删除文章？',
+          message: `文章「${entry.title}」（含 ${entry.files.length} 个文件）将从本地回收站彻底删除，无法找回。`,
+          confirmText: '永久删除',
+          danger: true,
+          onConfirm: async () => {
+            await this.plugin.trashStore.permanentlyDelete(entry.id);
+            new Notice(`已永久删除：${entry.title}`);
+            await this.refreshAndRender();
+          }
+        }).open();
+      });
     }
   }
 
@@ -378,11 +510,15 @@ export class HugoConsoleView extends ItemView {
       openLive.setAttr('target', '_blank');
     }
 
-    const delBtn = btnRow.createEl('button', { text: '删除', cls: 'hugo-btn-danger' });
+    const delBtn = btnRow.createEl('button', { text: '移入回收站', cls: 'hugo-btn-danger' });
     delBtn.addEventListener('click', async () => {
-      await deletePostSafely(this.app, post);
-      new Notice(`已移入回收站：${post.title}`);
-      await this.refreshAndRender();
+      try {
+        await this.plugin.trashStore.movePostToTrash(post);
+        new Notice(`已移入本地回收站：${post.title}（可在「回收站」分类中恢复或永久删除）`);
+        await this.refreshAndRender();
+      } catch (err) {
+        new Notice(`移入回收站失败：${err instanceof Error ? err.message : String(err)}`);
+      }
     });
   }
 
