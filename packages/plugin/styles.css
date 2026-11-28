@@ -1,0 +1,349 @@
+.hugo-console {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 10px 12px;
+  gap: 10px;
+}
+
+.hugo-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hugo-header-title h3 {
+  margin: 0;
+  font-size: 1.05em;
+}
+
+.hugo-site-link {
+  font-size: 0.8em;
+  color: var(--text-muted);
+}
+
+.hugo-header-actions,
+.hugo-toolbar,
+.hugo-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.hugo-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding-bottom: 6px;
+  overflow-x: auto;
+}
+
+.hugo-tab-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  font-size: 0.88em;
+}
+
+.hugo-tab-btn.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.hugo-body {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.hugo-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.hugo-filter-bar input[type='search'] {
+  flex: 1 1 160px;
+}
+
+.hugo-post-list,
+.hugo-simple-list,
+.hugo-lint-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hugo-card {
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.hugo-card h4 {
+  margin: 0 0 8px;
+  font-size: 0.95em;
+}
+
+.hugo-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hugo-post-title {
+  font-weight: 600;
+  font-size: 0.98em;
+  cursor: pointer;
+}
+
+.hugo-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 8px;
+  font-size: 0.82em;
+  color: var(--text-muted);
+}
+
+.hugo-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.hugo-badge {
+  display: inline-block;
+  font-size: 0.74em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.hugo-badge-ok {
+  background: rgba(46, 160, 67, 0.18);
+  color: var(--color-green);
+}
+
+.hugo-badge-warn {
+  background: rgba(210, 153, 34, 0.2);
+  color: var(--color-yellow);
+}
+
+.hugo-badge-err {
+  background: rgba(248, 81, 73, 0.2);
+  color: var(--color-red);
+}
+
+.hugo-badge-info {
+  background: rgba(56, 139, 253, 0.18);
+  color: var(--color-blue);
+}
+
+.hugo-clickable {
+  cursor: pointer;
+}
+
+.hugo-code-tag {
+  font-family: var(--font-monospace);
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+.hugo-muted {
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+
+.hugo-mb {
+  margin-bottom: 10px;
+}
+
+.hugo-list-row,
+.hugo-sync-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  flex-wrap: wrap;
+}
+
+.hugo-chip-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hugo-chip {
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.82em;
+}
+
+.hugo-chip-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.hugo-btn-danger {
+  color: var(--text-error);
+}
+
+.hugo-action-link {
+  font-size: 0.85em;
+  padding: 2px 6px;
+}
+
+.hugo-empty {
+  padding: 20px 12px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.hugo-ok-banner {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: rgba(46, 160, 67, 0.12);
+  color: var(--color-green);
+  margin-bottom: 10px;
+}
+
+.hugo-error-banner {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: rgba(248, 81, 73, 0.14);
+  color: var(--color-red);
+  margin-bottom: 10px;
+  word-break: break-word;
+}
+
+.hugo-log-pre {
+  max-height: 260px;
+  overflow: auto;
+  font-family: var(--font-monospace);
+  font-size: 0.8em;
+  padding: 8px;
+  background: var(--background-primary);
+  border-radius: 6px;
+  white-space: pre-wrap;
+}
+
+.hugo-url-preview {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+  margin-bottom: 10px;
+  font-family: var(--font-monospace);
+  font-size: 0.82em;
+}
+
+.hugo-kv-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.hugo-kv-row input {
+  flex: 1;
+}
+
+.hugo-lint-summary {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.hugo-lint-item {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+  border-left: 3px solid var(--background-modifier-border);
+}
+
+.hugo-lint-item.hugo-sev-error {
+  border-left-color: var(--color-red);
+}
+
+.hugo-lint-item.hugo-sev-warning {
+  border-left-color: var(--color-yellow);
+}
+
+.hugo-lint-item-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.hugo-link-btn {
+  padding: 1px 6px;
+  font-size: 0.78em;
+}
+
+.hugo-status-bar {
+  cursor: pointer;
+}
+
+.hugo-status-bar.hugo-status-err {
+  color: var(--color-red);
+}
+
+.hugo-status-bar.hugo-status-warn {
+  color: var(--color-yellow);
+}
+
+/* Built-in CodeFileView for non-Markdown Hugo files */
+.hugo-code-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 8px 12px;
+  gap: 8px;
+}
+
+.hugo-code-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.hugo-code-status {
+  font-family: var(--font-monospace);
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+.hugo-code-status.hugo-status-err {
+  color: var(--color-red);
+}
+
+.hugo-code-textarea {
+  flex: 1;
+  width: 100%;
+  resize: none;
+  font-family: var(--font-monospace);
+  font-size: 0.92em;
+  line-height: 1.55;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  border: 1px solid var(--background-modifier-border);
+}
