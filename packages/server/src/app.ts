@@ -12,6 +12,7 @@ import type {
 import { applyCorsHeaders, verifyBearerToken } from './auth.js';
 import type { ServerConfig } from './config.js';
 import { HugoBuilder } from './hugo/builder.js';
+import { runSiteDoctor } from './hugo/doctor.js';
 import { HugoFileStore, StoreError } from './store/fileStore.js';
 import { HugoGitStore } from './store/gitStore.js';
 
@@ -78,7 +79,9 @@ export function createHugoConsoleApp(config: ServerConfig): HugoConsoleApp {
   const builder = new HugoBuilder(config, fileStore, gitStore);
 
   const server = http.createServer(async (req, res) => {
-    applyCorsHeaders(res, config.corsOrigin);
+    if (!config.disableCors) {
+      applyCorsHeaders(res, config.corsOrigin);
+    }
 
     if (req.method === 'OPTIONS') {
       res.statusCode = 204;
@@ -104,22 +107,33 @@ export function createHugoConsoleApp(config: ServerConfig): HugoConsoleApp {
     try {
       // GET /api/v1/health
       if (req.method === 'GET' && pathname === '/api/v1/health') {
-        const [hugoVersion, siteProfile, activeRelease, diskFreeBytes] = await Promise.all([
-          builder.getHugoVersion(),
+        const [siteProfile, activeRelease, diskFreeBytes] = await Promise.all([
           fileStore.getSiteProfile(),
           builder.getActiveRelease(),
           getDiskFreeBytes(config.srcDir)
         ]);
+        const doctor = await runSiteDoctor({
+          config,
+          fileStore,
+          gitStore,
+          builder,
+          siteProfile
+        });
+        const hasBuildCapability = Boolean(
+          doctor.hugoVersion || config.mockBuild || config.customBuildRunner
+        );
         const payload: HealthResponse = {
-          status: hugoVersion || config.mockBuild || config.customBuildRunner ? 'ok' : 'degraded',
+          status: hasBuildCapability && doctor.ok ? 'ok' : 'degraded',
           version: SERVER_VERSION,
           outputMode: config.outputMode,
-          hugoVersion,
+          hugoVersion: doctor.hugoVersion,
+          themeMinHugoVersion: doctor.themeMinHugoVersion,
           mockBuild: config.mockBuild,
           srcDir: config.srcDir,
           activeRelease,
           lastBuild: builder.getLastBuild(),
           diskFreeBytes,
+          warnings: doctor.warnings,
           siteProfile
         };
         sendJson(res, 200, payload);

@@ -5,6 +5,10 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+# Least-privilege dedicated service account (no root, no docker.sock needed for relative-symlink releases)
+User=hugoconsole
+Group=hugoconsole
+UMask=0022
 EnvironmentFile=/etc/hugo-console-agent.env
 ExecStart=/usr/bin/node /opt/hugo-console-agent/server.mjs
 Restart=always

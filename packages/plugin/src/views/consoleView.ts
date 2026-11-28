@@ -18,6 +18,7 @@ import {
   togglePostDraft
 } from '../vault/bundleOps.js';
 import type { TrashedPostEntry } from '../vault/trashStore.js';
+import { detectLegacyVault, type LegacyVaultCheck } from '../vault/legacyDetector.js';
 import { ConfirmModal, TrashPreviewModal } from '../editor/confirmModal.js';
 import { FrontMatterModal } from '../editor/frontmatterModal.js';
 import { ImportConfigModal } from '../editor/importConfigModal.js';
@@ -47,6 +48,7 @@ export class HugoConsoleView extends ItemView {
   private activeTab: ConsoleTab = 'posts';
   private index: VaultIndex | null = null;
   private trashedPosts: TrashedPostEntry[] = [];
+  private legacyCheck: LegacyVaultCheck = { isLegacy: false, reasons: [] };
 
   // Posts tab filter state
   private postSearch = '';
@@ -92,12 +94,14 @@ export class HugoConsoleView extends ItemView {
   }
 
   async refreshLocalIndex(): Promise<void> {
-    const [idx, trashed] = await Promise.all([
+    const [idx, trashed, legacy] = await Promise.all([
       this.plugin.getVaultIndex(true),
-      this.plugin.trashStore.list()
+      this.plugin.trashStore.list(),
+      detectLegacyVault(this.app)
     ]);
     this.index = idx;
     this.trashedPosts = trashed;
+    this.legacyCheck = legacy;
   }
 
   async refreshAndRender(): Promise<void> {
@@ -169,6 +173,19 @@ export class HugoConsoleView extends ItemView {
     }
 
     const body = root.createDiv({ cls: 'hugo-body' });
+
+    if (this.legacyCheck.isLegacy) {
+      const legacyCard = body.createDiv({ cls: 'hugo-error-banner hugo-mb' });
+      legacyCard.createDiv({
+        text: '检测到旧版 Vault 结构（不可直接就地升级）：'
+      });
+      for (const r of this.legacyCheck.reasons) {
+        legacyCard.createDiv({ text: `• ${r}` });
+      }
+      legacyCard.createDiv({
+        text: '建议先在旧 Vault 完成同步并保留作本地冷备，再新建一个空白 Vault 启用本插件并拉取初始化。'
+      });
+    }
 
     // Quick onboarding banner when token is unset or vault has not been initialized yet
     const needsSetup = !this.plugin.settings.apiToken.trim();
@@ -896,12 +913,37 @@ export class HugoConsoleView extends ItemView {
       card.createDiv({
         text: `状态：${this.health.status.toUpperCase()} | 输出模式：${this.health.outputMode} | Hugo：${this.health.hugoVersion ?? '未检测到'}`
       });
+      if (this.health.themeMinHugoVersion) {
+        card.createDiv({
+          text: `主题最低 Hugo 版本要求：>= ${this.health.themeMinHugoVersion}（向上兼容）`,
+          cls: 'hugo-muted'
+        });
+      }
       if (this.health.activeRelease) {
         card.createDiv({ text: `当前线上 Release：${this.health.activeRelease}`, cls: 'hugo-muted' });
       }
       if (this.health.diskFreeBytes !== null) {
         const gb = (this.health.diskFreeBytes / (1024 ** 3)).toFixed(2);
         card.createDiv({ text: `服务端磁盘可用空间：${gb} GB`, cls: 'hugo-muted' });
+      }
+      if (Array.isArray(this.health.warnings) && this.health.warnings.length > 0) {
+        const warnWrap = card.createDiv({ cls: 'hugo-lint-list' });
+        warnWrap.style.marginTop = '8px';
+        for (const w of this.health.warnings) {
+          const item = warnWrap.createDiv({
+            cls: `hugo-lint-item ${w.severity === 'error' ? 'hugo-sev-error' : 'hugo-sev-warning'}`
+          });
+          const head = item.createDiv({ cls: 'hugo-lint-item-head' });
+          head.createSpan({
+            text: w.severity.toUpperCase(),
+            cls: `hugo-badge ${w.severity === 'error' ? 'hugo-badge-err' : 'hugo-badge-warn'}`
+          });
+          head.createSpan({ text: w.code, cls: 'hugo-code-tag' });
+          item.createDiv({ text: w.message });
+          if (w.hint) {
+            item.createDiv({ text: `建议：${w.hint}`, cls: 'hugo-muted' });
+          }
+        }
       }
     } else {
       container.createDiv({

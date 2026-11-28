@@ -37,7 +37,7 @@ export function generateRandomToken(bytes = 32): string {
 }
 
 export function buildObsidianPluginTemplate(
-  config: Pick<ServerConfig, 'host' | 'port' | 'publicUrl'>,
+  config: Pick<ServerConfig, 'host' | 'port' | 'publicUrl' | 'pluginForbiddenPatterns'>,
   token: string,
   siteProfile?: HugoSiteProfile | null
 ): ObsidianPluginDataTemplate {
@@ -76,7 +76,7 @@ export function buildObsidianPluginTemplate(
       'archetypes'
     ],
     hideAuxiliaryContentPages: false,
-    forbiddenPatterns: []
+    forbiddenPatterns: [...(config.pluginForbiddenPatterns ?? [])]
   };
 }
 
@@ -136,7 +136,13 @@ export async function ensureAuthAndTemplate(
   };
 }
 
-export function formatOnboardingBanner(result: AuthBootstrapResult): string {
+export function formatOnboardingBanner(
+  result: AuthBootstrapResult,
+  options?: { jsonOnly?: boolean }
+): string {
+  if (options?.jsonOnly) {
+    return `${JSON.stringify(result.pluginDataTemplate, null, 2)}\n`;
+  }
   const lines = [
     '',
     '====================================================================',

@@ -1,11 +1,13 @@
 # Scenario 1 (Recommended): Hugo Console Agent + Built-in Hugo Extended in Docker
 # Shares the static output volume (`blog-site`) with Nginx/OpenResty/Caddy via relative symlink `current -> releases/<TS>`.
+# No web server reload or docker.sock is required when serving relative symlinks without open_file_cache.
 #
 # Usage:
 #   1) Update volume paths and HUGO_PUBLIC_URL below
 #   2) docker compose up -d --build
-#   3) docker compose logs hugo-agent   # Copy the auto-generated Bearer token & Obsidian data.json template!
-#   4) Re-print config anytime: docker compose exec hugo-agent node /app/server.mjs --print-plugin-config
+#   3) Preflight check:  docker compose exec hugo-agent node /app/server.mjs --doctor
+#   4) Read plugin JSON securely (never logged to docker logs):
+#      docker compose exec -T hugo-agent node /app/server.mjs --print-plugin-config --json
 
 services:
   hugo-agent:
@@ -14,7 +16,8 @@ services:
       dockerfile: Dockerfile
       args:
         INSTALL_HUGO: "true"
-        HUGO_VERSION: "${HUGO_VERSION:-0.146.0}"
+        # "latest" auto-installs latest stable Hugo Extended (upward-compatible); set e.g. 0.169.0 to pin
+        HUGO_VERSION: "${HUGO_VERSION:-latest}"
         GH_PROXY: "${GH_PROXY:-}"
     container_name: hugo-console-agent
     restart: unless-stopped
@@ -24,9 +27,10 @@ services:
     environment:
       HUGO_CONSOLE_HOST: "0.0.0.0"
       HUGO_CONSOLE_PORT: "8082"
-      # Leave empty (or AUTO) to auto-generate a 64-hex random token persisted in /data/auth-token
+      # Leave empty (or AUTO) to auto-generate a 64-hex random token persisted in /data/auth-token (0600)
       HUGO_CONSOLE_TOKEN: "${HUGO_CONSOLE_TOKEN:-AUTO}"
-      # External HTTPS URL that Obsidian will connect to (used for generating plugin data.json template)
+      # Keep 0 in production so secrets are never written to docker logs / journald
+      HUGO_PRINT_CONFIG_ON_START: "0"
       HUGO_PUBLIC_URL: "${HUGO_PUBLIC_URL:-https://sync.example.com}"
       HUGO_SRC_DIR: "/blog/src"
       HUGO_SITE_DIR: "/blog/site"
@@ -34,20 +38,19 @@ services:
       HUGO_OUTPUT_MODE: "releases"
       HUGO_BUILD_MODE: "local"
       HUGO_KEEP_RELEASES: "5"
-      # Optional: health-check the static web container over Docker network (no reload needed for relative symlinks!)
+      # Optional: health-check the static web container over Docker network
       HUGO_HEALTHCHECK_URL: "http://blog-web:80/"
       # HUGO_HEALTHCHECK_HOST: "blog.example.com"
+      # Optional: distribute content-lint forbidden regex patterns into Obsidian plugin data.json
+      # HUGO_PLUGIN_FORBIDDEN_PATTERNS: ""
       HUGO_GIT_ENABLED: "true"
     volumes:
-      # Replace with your actual Hugo source directory on host
       - "${HOST_HUGO_SRC_DIR:-./blog-src}:/blog/src"
-      # Shared static site output (contains releases/ and relative symlink current -> releases/<TS>)
       - blog-site:/blog/site
-      # Persistent agent auth token & Obsidian config template
       - agent-data:/data
 
   # Example static web container serving /www/blog-site/current directly
-  # (If you already run host Nginx / 1Panel OpenResty, remove this service and bind-mount host output dir to /blog/site!)
+  # (If using host Nginx / OpenResty, remove this service and bind-mount host output dir to /blog/site)
   blog-web:
     image: nginx:alpine
     container_name: hugo-blog-web

@@ -52,6 +52,10 @@ export interface ServerConfig {
   gitAuthorName: string;
   gitAuthorEmail: string;
   corsOrigin: string;
+  /** Disable Agent CORS headers if an upstream reverse proxy exclusively manages CORS */
+  disableCors?: boolean;
+  /** Default forbidden regex patterns injected into generated Obsidian plugin data.json template */
+  pluginForbiddenPatterns?: string[];
   maxBodyBytes: number;
   mockBuild: boolean;
   printConfigOnStart: boolean;
@@ -121,6 +125,11 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): ServerC
     gitAuthorName: env.HUGO_GIT_AUTHOR_NAME || 'Hugo Console',
     gitAuthorEmail: env.HUGO_GIT_AUTHOR_EMAIL || 'hugo-console@localhost',
     corsOrigin: env.HUGO_CORS_ORIGIN || '*',
+    disableCors: parseBool(env.HUGO_DISABLE_CORS, false),
+    pluginForbiddenPatterns: (env.HUGO_PLUGIN_FORBIDDEN_PATTERNS || '')
+      .split(/[,;\r\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean),
     maxBodyBytes: Math.max(1024 * 1024, Number(env.HUGO_MAX_BODY_BYTES || 32 * 1024 * 1024)),
     mockBuild: parseBool(env.HUGO_MOCK_BUILD, false),
     printConfigOnStart: parseBool(env.HUGO_PRINT_CONFIG_ON_START, false)

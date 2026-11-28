@@ -62,16 +62,34 @@ export interface ManifestResponse {
   files: FileManifestEntry[];
 }
 
+export type HealthWarningCode =
+  | 'NESTED_GIT_REPO'
+  | 'GITLINK_DETECTED'
+  | 'GITIGNORE_INCOMPLETE'
+  | 'HUGO_VERSION_TOO_OLD'
+  | 'HUGO_NOT_FOUND'
+  | 'SRC_DIR_WORLD_WRITABLE'
+  | 'SRC_DIR_NOT_WRITABLE';
+
+export interface HealthWarning {
+  code: HealthWarningCode;
+  severity: 'error' | 'warning';
+  message: string;
+  hint?: string;
+}
+
 export interface HealthResponse {
   status: 'ok' | 'degraded';
   version: string;
   outputMode: ServerOutputMode;
   hugoVersion: string | null;
+  themeMinHugoVersion?: string | null;
   mockBuild: boolean;
   srcDir: string;
   activeRelease: string | null;
   lastBuild: BuildJobSummary | null;
   diskFreeBytes: number | null;
+  warnings: HealthWarning[];
   siteProfile: HugoSiteProfile;
 }
 

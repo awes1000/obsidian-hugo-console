@@ -1,18 +1,21 @@
-# Hugo Console Agent — Universal Docker Image
+# Hugo Console Agent — Universal Docker Image (Upward-Compatible Hugo Extended)
 # Supports:
-#   1) All-in-one Agent + Hugo Extended (default: INSTALL_HUGO=true)
+#   1) All-in-one Agent + Hugo Extended (default: INSTALL_HUGO=true, HUGO_VERSION=latest)
 #   2) Slim Agent-only image delegating to an external Hugo container (INSTALL_HUGO=false, INSTALL_DOCKER_CLI=true)
 #
 # Build examples:
 #   docker build -t hugo-console-agent:latest .
-#   docker build --build-arg HUGO_VERSION=0.146.0 -t hugo-console-agent:0.146 .
-#   docker build --build-arg INSTALL_HUGO=false --build-arg INSTALL_DOCKER_CLI=true -t hugo-console-agent:slim .
+#   docker build --build-arg HUGO_VERSION=0.169.0 -t hugo-console-agent:0.169 .
+#   docker build --build-arg GH_PROXY=https://ghfast.top/ -t hugo-console-agent:cn .
 
 FROM node:22-bookworm-slim
 
 ARG TARGETARCH=amd64
 ARG INSTALL_HUGO=true
-ARG HUGO_VERSION=0.146.0
+# Default "latest" auto-resolves latest stable Hugo Extended (upward-compatible with modern themes).
+# Pass a specific version (e.g. 0.169.0) to pin deterministically.
+ARG HUGO_VERSION=latest
+ARG HUGO_FALLBACK_VERSION=0.169.0
 ARG INSTALL_DOCKER_CLI=false
 # Optional GitHub mirror prefix (e.g. https://ghfast.top/) for mainland China networks
 ARG GH_PROXY=""
@@ -28,10 +31,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN if [ "$INSTALL_HUGO" = "true" ]; then \
       ARCH="$TARGETARCH"; \
       [ "$ARCH" = "arm64" ] || ARCH="amd64"; \
+      VER="$HUGO_VERSION"; \
+      if [ "$VER" = "latest" ] || [ -z "$VER" ]; then \
+        RESOLVED=$(curl -fsSL --connect-timeout 8 --max-time 15 "https://api.github.com/repos/gohugoio/hugo/releases/latest" \
+          | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v\([^"]*\)".*/\1/p' | head -n 1 || true); \
+        if [ -n "$RESOLVED" ]; then \
+          VER="$RESOLVED"; \
+          echo "Resolved latest Hugo Extended version: v${VER}"; \
+        else \
+          VER="$HUGO_FALLBACK_VERSION"; \
+          echo "Could not query latest Hugo release, falling back to v${VER}"; \
+        fi; \
+      fi; \
       if [ -n "$GH_PROXY" ]; then \
         echo "Using GitHub mirror ${GH_PROXY} (thanks to ghfast.top)"; \
       fi; \
-      curl -fsSL "${GH_PROXY}https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}/hugo_extended_${HUGO_VERSION}_linux-${ARCH}.tar.gz" \
+      curl -fsSL "${GH_PROXY}https://github.com/gohugoio/hugo/releases/download/v${VER}/hugo_extended_${VER}_linux-${ARCH}.tar.gz" \
         -o /tmp/hugo.tar.gz \
       && tar -xzf /tmp/hugo.tar.gz -C /usr/local/bin hugo \
       && chmod +x /usr/local/bin/hugo \
@@ -39,7 +54,7 @@ RUN if [ "$INSTALL_HUGO" = "true" ]; then \
       && hugo version; \
     fi
 
-# Optional: Install static docker CLI if delegating builds to an external Hugo container via docker-exec/docker-run
+# Optional: Install docker CLI if delegating builds to an external Hugo container via docker-exec/docker-run
 RUN if [ "$INSTALL_DOCKER_CLI" = "true" ]; then \
       apt-get update && apt-get install -y --no-install-recommends docker.io \
       && rm -rf /var/lib/apt/lists/*; \

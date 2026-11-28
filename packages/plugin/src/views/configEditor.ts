@@ -310,18 +310,31 @@ function renderMainHugoConfigEditor(
   );
 
   const pagination = ensureObj(data, 'pagination');
-  new Setting(secBasic).setName('每页文章数 (pagination.pagerSize)').addText((t) =>
-    t
-      .setValue(pagination.pagerSize !== undefined ? String(pagination.pagerSize) : '')
-      .setPlaceholder('10')
-      .onChange((v) => {
-        const n = Number(v.trim());
-        if (v.trim() && !Number.isNaN(n) && n > 0) {
-          pagination.pagerSize = n;
-          markUpdate(['pagination', 'pagerSize'], n);
-        }
-      })
-  );
+  const currentPagerSize =
+    pagination.pagerSize !== undefined
+      ? pagination.pagerSize
+      : data.paginate !== undefined
+        ? data.paginate
+        : '';
+  new Setting(secBasic)
+    .setName('每页文章数 (pagination.pagerSize)')
+    .setDesc('向上兼容 Hugo ≥ 0.128 的 pagination.pagerSize（同时兼容读取旧版 paginate）')
+    .addText((t) =>
+      t
+        .setValue(currentPagerSize !== '' ? String(currentPagerSize) : '')
+        .setPlaceholder('10')
+        .onChange((v) => {
+          const n = Number(v.trim());
+          if (v.trim() && !Number.isNaN(n) && n > 0) {
+            pagination.pagerSize = n;
+            markUpdate(['pagination', 'pagerSize'], n);
+            if ('paginate' in data) {
+              delete data.paginate;
+              markUpdate(['paginate'], undefined);
+            }
+          }
+        })
+    );
 
   // --- Section 2: Navigation Menu Editor ---
   const secMenu = createCollapsibleSection(container, '导航菜单管理 (menu.main)', false);
