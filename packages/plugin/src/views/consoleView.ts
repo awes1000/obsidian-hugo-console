@@ -1,6 +1,5 @@
-import { ItemView, Notice, Setting, TFile, WorkspaceLeaf } from 'obsidian';
+import { ItemView, Notice, TFile, WorkspaceLeaf } from 'obsidian';
 import {
-  patchYamlConfig,
   type BuildJob,
   type BuildJobSummary,
   type GitCommitEntry,
@@ -22,6 +21,7 @@ import {
 import { FrontMatterModal } from '../editor/frontmatterModal.js';
 import { LinterModal } from '../editor/linterModal.js';
 import { RenameSlugModal } from '../editor/renameSlugModal.js';
+import { renderVisualConfigEditor } from './configEditor.js';
 
 export const HUGO_CONSOLE_VIEW_TYPE = 'hugo-blog-console-view';
 
@@ -119,6 +119,15 @@ export class HugoConsoleView extends ItemView {
     const actions = header.createDiv({ cls: 'hugo-header-actions' });
     const newPostBtn = actions.createEl('button', { text: '+ 新建文章', cls: 'mod-cta' });
     newPostBtn.addEventListener('click', () => this.plugin.openNewPostModal());
+
+    const hideBtn = actions.createEl('button', {
+      text: this.plugin.settings.hideNonWritingFiles ? '显示非写作文件' : '隐藏非写作文件',
+      cls: this.plugin.settings.hideNonWritingFiles ? 'hugo-chip-active' : ''
+    });
+    hideBtn.addEventListener('click', async () => {
+      await this.plugin.toggleHideNonWritingFiles();
+      this.render();
+    });
 
     const refreshBtn = actions.createEl('button', { text: '刷新' });
     refreshBtn.addEventListener('click', () => void this.refreshAndRender());
@@ -302,13 +311,14 @@ export class HugoConsoleView extends ItemView {
 
     const fmBtn = btnRow.createEl('button', { text: '属性' });
     fmBtn.addEventListener('click', () => {
-      new FrontMatterModal(
-        this.app,
-        post.path,
-        this.plugin.settings.frontMatterPreset,
-        this.plugin.settings.timeZone || this.index?.siteProfile.timeZone || 'UTC',
-        () => void this.refreshAndRender()
-      ).open();
+      new FrontMatterModal(this.app, {
+        vaultPath: post.path,
+        preset: this.plugin.settings.frontMatterPreset,
+        timeZone: this.plugin.settings.timeZone || this.index?.siteProfile.timeZone || 'UTC',
+        existingTags: Array.from(this.index?.tags.keys() ?? []),
+        existingCategories: Array.from(this.index?.categories.keys() ?? []),
+        onSaved: () => void this.refreshAndRender()
+      }).open();
     });
 
     const draftBtn = btnRow.createEl('button', { text: post.draft ? '转为发布' : '转为草稿' });
@@ -440,83 +450,84 @@ export class HugoConsoleView extends ItemView {
   }
 
   // ==================== TAB 3: SITE FILES & CONFIG ====================
+  private selectedVisualConfigPath: string | null = null;
+
   private renderSiteFilesTab(container: HTMLElement): void {
     if (!this.index) return;
     const profile = this.index.siteProfile;
 
-    // Visual YAML Config Quick Editor (when primary config is YAML)
-    if (profile.configPath && profile.configFormat === 'yaml') {
+    // Collect all YAML/TOML/JSON editable config/i18n/data files
+    const visualCandidates = [
+      ...this.index.siteFiles.config,
+      ...this.index.siteFiles.i18n,
+      ...this.index.siteFiles.data
+    ].filter((p) => /\.(?:yaml|yml|toml|json)$/i.test(p));
+
+    const targetConfigPath =
+      (this.selectedVisualConfigPath && visualCandidates.includes(this.selectedVisualConfigPath)
+        ? this.selectedVisualConfigPath
+        : profile.configPath) ||
+      visualCandidates[0] ||
+      null;
+
+    if (targetConfigPath) {
       const card = container.createDiv({ cls: 'hugo-card hugo-mb' });
-      card.createEl('h4', { text: `站点主配置快速编辑 (${profile.configPath})` });
 
-      let titleVal = profile.title;
-      let baseUrlVal = profile.baseURL;
-      let descVal = String(profile.params.description ?? '');
-      let timeZoneVal = profile.timeZone;
-      let mainSecVal = profile.mainSections.join(', ');
+      if (visualCandidates.length > 1) {
+        const pickerRow = card.createDiv({ cls: 'hugo-toolbar hugo-mb' });
+        pickerRow.createSpan({ text: '当前可视化编辑文件：', cls: 'hugo-muted' });
+        const sel = pickerRow.createEl('select');
+        for (const p of visualCandidates) {
+          sel.createEl('option', { value: p, text: p });
+        }
+        sel.value = targetConfigPath;
+        sel.addEventListener('change', () => {
+          this.selectedVisualConfigPath = sel.value;
+          this.render();
+        });
+      }
 
-      new Setting(card).setName('站点标题 (title)').addText((t) =>
-        t.setValue(titleVal).onChange((v) => (titleVal = v))
-      );
-      new Setting(card).setName('站点地址 (baseURL)').addText((t) =>
-        t.setValue(baseUrlVal).onChange((v) => (baseUrlVal = v.trim()))
-      );
-      new Setting(card).setName('站点简介 (params.description)').addText((t) =>
-        t.setValue(descVal).onChange((v) => (descVal = v))
-      );
-      new Setting(card).setName('时区 (timeZone)').addText((t) =>
-        t.setValue(timeZoneVal).onChange((v) => (timeZoneVal = v.trim()))
-      );
-      new Setting(card).setName('主栏目 (params.mainSections)').addText((t) =>
-        t.setValue(mainSecVal).onChange((v) => (mainSecVal = v))
-      );
-
-      new Setting(card)
-        .addButton((b) =>
-          b.setButtonText('打开 YAML 源码').onClick(() => void this.openVaultFile(profile.configPath!))
-        )
-        .addButton((b) =>
-          b
-            .setButtonText('保存站点配置')
-            .setCta()
-            .onClick(async () => {
-              try {
-                const raw = await this.app.vault.adapter.read(profile.configPath!);
-                const sections = mainSecVal
-                  .split(/[,，]/)
-                  .map((s) => s.trim())
-                  .filter(Boolean);
-                const patched = patchYamlConfig(raw, [
-                  { path: ['title'], value: titleVal },
-                  { path: ['baseURL'], value: baseUrlVal },
-                  { path: ['timeZone'], value: timeZoneVal || 'UTC' },
-                  { path: ['params', 'description'], value: descVal },
-                  ...(sections.length > 0 ? [{ path: ['params', 'mainSections'], value: sections }] : [])
-                ]);
-                await this.app.vault.adapter.write(profile.configPath!, patched);
-                new Notice(`已保存 ${profile.configPath}`);
-                await this.refreshAndRender();
-              } catch (err) {
-                new Notice(`保存失败：${err instanceof Error ? err.message : String(err)}`);
-              }
-            })
-        );
-    } else if (profile.configPath) {
-      const card = container.createDiv({ cls: 'hugo-card hugo-mb' });
-      card.createEl('h4', {
-        text: `站点主配置：${profile.configPath} (${(profile.configFormat ?? '').toUpperCase()})`
-      });
-      const openBtn = card.createEl('button', { text: '在源码编辑器中打开', cls: 'mod-cta' });
-      openBtn.addEventListener('click', () => void this.openVaultFile(profile.configPath!));
+      const editorMount = card.createDiv();
+      editorMount.createDiv({ text: '加载配置中...', cls: 'hugo-muted' });
+      void this.app.vault.adapter
+        .read(targetConfigPath)
+        .then((raw) => {
+          renderVisualConfigEditor(editorMount, {
+            filePath: targetConfigPath,
+            rawContent: raw,
+            onSave: async (nextContent) => {
+              await this.app.vault.adapter.write(targetConfigPath, nextContent);
+              await this.refreshLocalIndex();
+            },
+            onOpenSource: () => void this.openVaultFile(targetConfigPath)
+          });
+        })
+        .catch((err) => {
+          editorMount.empty();
+          editorMount.createDiv({
+            text: `读取 ${targetConfigPath} 失败：${err instanceof Error ? err.message : String(err)}`,
+            cls: 'hugo-error-banner'
+          });
+        });
     }
 
-    // Folder structure initialization helper
+    // Folder structure & visibility helpers
     const structBar = container.createDiv({ cls: 'hugo-toolbar hugo-mb' });
     const initDirsBtn = structBar.createEl('button', { text: '补齐标准分类目录结构' });
     initDirsBtn.addEventListener('click', async () => {
       await ensureAllEditableFolders(this.app);
       new Notice('已确保 Vault 具备 content/config/assets/i18n/layouts/static/data/archetypes 分类目录');
       await this.refreshAndRender();
+    });
+
+    const toggleHideBtn = structBar.createEl('button', {
+      text: this.plugin.settings.hideNonWritingFiles
+        ? '左侧文件树：已隐藏非写作目录（点击显示）'
+        : '左侧文件树：点击隐藏非写作目录'
+    });
+    toggleHideBtn.addEventListener('click', async () => {
+      await this.plugin.toggleHideNonWritingFiles();
+      this.render();
     });
 
     // Categorized editable site files
@@ -544,6 +555,13 @@ export class HugoConsoleView extends ItemView {
             e.preventDefault();
             void this.openVaultFile(f);
           });
+          if (/\.(?:yaml|yml|toml|json)$/i.test(f)) {
+            const visBtn = row.createEl('button', { text: '可视化编辑' });
+            visBtn.addEventListener('click', () => {
+              this.selectedVisualConfigPath = f;
+              this.render();
+            });
+          }
         }
       }
     }

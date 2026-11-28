@@ -11,16 +11,15 @@ export function detectConfigFormat(filePath: string): ConfigFormat | null {
   return null;
 }
 
-export function parseHugoConfig(content: string, format: ConfigFormat): Record<string, unknown> {
+export function parseRawHugoData(content: string, format: ConfigFormat): unknown {
   if (!content.trim()) return {};
-  let parsed: unknown;
-  if (format === 'yaml') {
-    parsed = YAML.parse(content);
-  } else if (format === 'toml') {
-    parsed = TOML.parse(content);
-  } else {
-    parsed = JSON.parse(content);
-  }
+  if (format === 'yaml') return YAML.parse(content);
+  if (format === 'toml') return TOML.parse(content);
+  return JSON.parse(content);
+}
+
+export function parseHugoConfig(content: string, format: ConfigFormat): Record<string, unknown> {
+  const parsed = parseRawHugoData(content, format);
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
     return parsed as Record<string, unknown>;
   }
@@ -263,3 +262,59 @@ export function patchYamlConfig(
   }
   return doc.toString({ lineWidth: 120 });
 }
+
+export function serializeHugoConfig(data: unknown, format: ConfigFormat): string {
+  if (format === 'yaml') {
+    return YAML.stringify(data, { lineWidth: 120 });
+  }
+  if (format === 'toml') {
+    if (data && typeof data === 'object' && !Array.isArray(data)) {
+      return TOML.stringify(data as Record<string, unknown>);
+    }
+    throw new Error('TOML root must be an object/table');
+  }
+  return `${JSON.stringify(data, null, 2)}\n`;
+}
+
+/**
+ * Patches a YAML, TOML, or JSON config file.
+ * YAML updates preserve existing comments via YAML AST; TOML/JSON parse, apply nested updates, and re-serialize.
+ */
+export function patchHugoConfig(
+  raw: string,
+  format: ConfigFormat,
+  updates: Array<{ path: string[]; value: unknown }>
+): string {
+  if (format === 'yaml') {
+    return patchYamlConfig(raw, updates);
+  }
+  const obj = parseHugoConfig(raw, format);
+  for (const { path, value } of updates) {
+    applyNestedUpdate(obj, path, value);
+  }
+  return serializeHugoConfig(obj, format);
+}
+
+function applyNestedUpdate(
+  root: Record<string, unknown>,
+  path: string[],
+  value: unknown
+): void {
+  if (path.length === 0) return;
+  let cur: Record<string, unknown> = root;
+  for (let i = 0; i < path.length - 1; i++) {
+    const key = path[i];
+    if (!isPlainObject(cur[key])) {
+      if (value === undefined) return;
+      cur[key] = {};
+    }
+    cur = cur[key] as Record<string, unknown>;
+  }
+  const last = path[path.length - 1];
+  if (value === undefined) {
+    delete cur[last];
+  } else {
+    cur[last] = value;
+  }
+}
+

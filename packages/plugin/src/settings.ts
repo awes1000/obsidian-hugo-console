@@ -2,6 +2,16 @@ import { App, Notice, PluginSettingTab, Setting } from 'obsidian';
 import type { FrontMatterPreset, HugoSiteProfile } from '@hugo-console/shared';
 import type HugoBlogConsolePlugin from './main.js';
 
+export const NON_WRITING_SITE_FOLDERS = [
+  'config',
+  'assets',
+  'i18n',
+  'layouts',
+  'static',
+  'data',
+  'archetypes'
+] as const;
+
 export interface HugoConsoleSettings {
   serverUrl: string;
   apiToken: string;
@@ -16,6 +26,9 @@ export interface HugoConsoleSettings {
   autoBuildAfterSync: boolean;
   interceptImagePaste: boolean;
   registerCodeFileView: boolean;
+  hideNonWritingFiles: boolean;
+  hiddenNonWritingFolders: string[];
+  hideAuxiliaryContentPages: boolean;
   forbiddenPatterns: string[];
   cachedSiteProfile: HugoSiteProfile | null;
 }
@@ -34,6 +47,9 @@ export const DEFAULT_SETTINGS: HugoConsoleSettings = {
   autoBuildAfterSync: true,
   interceptImagePaste: true,
   registerCodeFileView: true,
+  hideNonWritingFiles: false,
+  hiddenNonWritingFolders: [...NON_WRITING_SITE_FOLDERS],
+  hideAuxiliaryContentPages: false,
   forbiddenPatterns: [],
   cachedSiteProfile: null
 };
@@ -119,7 +135,53 @@ export class HugoConsoleSettingTab extends PluginSettingTab {
           })
       );
 
-    // 2. Writing & Hugo Format Defaults
+    // 2. Writing & Workspace Focus (Hide non-writing files)
+    containerEl.createEl('h3', { text: '写作专注视图（隐藏非写作文件）' });
+
+    new Setting(containerEl)
+      .setName('在文件列表中隐藏与日常写作无关的目录')
+      .setDesc(
+        '开启后在 Obsidian 左侧文件树中隐藏选中的站点工程目录（如 config/assets/i18n/layouts/static），不影响同步且仍可在 Hugo 控制台“站点与配置”中随时编辑'
+      )
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.hideNonWritingFiles).onChange(async (val) => {
+          this.plugin.settings.hideNonWritingFiles = val;
+          await this.plugin.saveSettings();
+          this.plugin.applyNonWritingVisibility();
+          this.display();
+        })
+      );
+
+    if (this.plugin.settings.hideNonWritingFiles) {
+      const folderBox = containerEl.createDiv({ cls: 'hugo-toggle-grid hugo-mb' });
+      const selectedSet = new Set(this.plugin.settings.hiddenNonWritingFolders);
+      for (const folder of NON_WRITING_SITE_FOLDERS) {
+        const lbl = folderBox.createEl('label', { cls: 'hugo-check-item' });
+        const cb = lbl.createEl('input', { type: 'checkbox' });
+        cb.checked = selectedSet.has(folder);
+        lbl.createSpan({ text: `隐藏 ${folder}/` });
+        cb.addEventListener('change', async () => {
+          if (cb.checked) selectedSet.add(folder);
+          else selectedSet.delete(folder);
+          this.plugin.settings.hiddenNonWritingFolders = Array.from(selectedSet);
+          await this.plugin.saveSettings();
+          this.plugin.applyNonWritingVisibility();
+        });
+      }
+
+      new Setting(containerEl)
+        .setName('同时隐藏 content/ 下的辅助索引页')
+        .setDesc('隐藏 tags/、categories/、archives.md、search.md 及 _index.md，仅保留文章与核心页面')
+        .addToggle((toggle) =>
+          toggle.setValue(this.plugin.settings.hideAuxiliaryContentPages).onChange(async (val) => {
+            this.plugin.settings.hideAuxiliaryContentPages = val;
+            await this.plugin.saveSettings();
+            this.plugin.applyNonWritingVisibility();
+          })
+        );
+    }
+
+    // 3. Writing & Hugo Format Defaults
     containerEl.createEl('h3', { text: 'Hugo 写作与格式偏好' });
 
     new Setting(containerEl)
@@ -195,7 +257,7 @@ export class HugoConsoleSettingTab extends PluginSettingTab {
           })
       );
 
-    // 3. Sync & Build
+    // 4. Sync & Build
     containerEl.createEl('h3', { text: '同步与构建策略' });
 
     new Setting(containerEl)
@@ -234,7 +296,7 @@ export class HugoConsoleSettingTab extends PluginSettingTab {
         })
       );
 
-    // 4. Editor Enhancements
+    // 5. Editor Enhancements
     containerEl.createEl('h3', { text: '编辑器增强与格式体检' });
 
     new Setting(containerEl)
@@ -249,7 +311,7 @@ export class HugoConsoleSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('启用非 Markdown 站点文件内置编辑器 (.yaml/.toml/.css/.html)')
-      .setDesc('允许直接在 Obsidian 内打开并编辑 config/hugo.yaml、assets/css、i18n、layouts 等文件（重载插件生效）')
+      .setDesc('支持 YAML/TOML/JSON 可视化编辑与源码编辑双模式（重载插件生效）')
       .addToggle((toggle) =>
         toggle.setValue(this.plugin.settings.registerCodeFileView).onChange(async (val) => {
           this.plugin.settings.registerCodeFileView = val;
@@ -259,7 +321,7 @@ export class HugoConsoleSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('自定义禁用词/外链检查规则（每行一条）')
-      .setDesc('可选：命中时在 Linter 中发出警告（例如禁止某些第三方 CDN 或内部域名）')
+      .setDesc('可选：命中时在 Linter 中发出警告')
       .addTextArea((area) => {
         area.inputEl.rows = 3;
         area

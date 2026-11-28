@@ -114,6 +114,9 @@ await fs.writeFile(
       autoBuildAfterSync: true,
       interceptImagePaste: true,
       registerCodeFileView: true,
+      hideNonWritingFiles: false,
+      hiddenNonWritingFolders: ['config', 'assets', 'i18n', 'layouts', 'static', 'data', 'archetypes'],
+      hideAuxiliaryContentPages: false,
       forbiddenPatterns: [],
       cachedSiteProfile: null
     },

@@ -6,6 +6,7 @@ import {
   type FrontMatterPreset,
   type HugoFrontMatter
 } from '@hugo-console/shared';
+import { renderTaxonomyPicker } from './taxonomyPicker.js';
 
 const KNOWN_STANDARD_KEYS = new Set([
   'title',
@@ -32,53 +33,66 @@ const KNOWN_STANDARD_KEYS = new Set([
   'cover'
 ]);
 
+export interface FrontMatterModalOptions {
+  vaultPath: string;
+  preset: FrontMatterPreset;
+  timeZone: string;
+  existingTags?: string[];
+  existingCategories?: string[];
+  onSaved?: () => void;
+}
+
 export class FrontMatterModal extends Modal {
   private fm: HugoFrontMatter = {};
   private body = '';
   private format: 'yaml' | 'toml' = 'yaml';
   private lineEnding: '\n' | '\r\n' = '\n';
   private customFields: Array<{ key: string; value: string }> = [];
+  private loaded = false;
 
   constructor(
     app: App,
-    private readonly vaultPath: string,
-    private readonly preset: FrontMatterPreset,
-    private readonly timeZone: string,
-    private readonly onSaved?: () => void
+    private readonly options: FrontMatterModalOptions
   ) {
     super(app);
   }
 
   async onOpen(): Promise<void> {
+    if (!this.loaded) {
+      const raw = await this.app.vault.adapter.read(this.options.vaultPath);
+      const parsed = parseMarkdownDocument(raw);
+      if (parsed.parseError) {
+        this.contentEl.empty();
+        this.contentEl.createDiv({
+          text: `无法解析当前 Front Matter：${parsed.parseError}`,
+          cls: 'hugo-error-banner'
+        });
+        return;
+      }
+
+      this.fm = { ...parsed.frontMatter };
+      this.body = parsed.body;
+      this.format = parsed.format;
+      this.lineEnding = parsed.lineEnding;
+      this.customFields = Object.entries(this.fm)
+        .filter(([k]) => !KNOWN_STANDARD_KEYS.has(k))
+        .map(([key, val]) => ({
+          key,
+          value: typeof val === 'string' ? val : JSON.stringify(val)
+        }));
+      this.loaded = true;
+    }
+
+    this.render();
+  }
+
+  private render(): void {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass('hugo-modal');
     contentEl.createEl('h2', { text: '编辑 Hugo Front Matter' });
-    contentEl.createDiv({ text: this.vaultPath, cls: 'hugo-muted hugo-mb' });
+    contentEl.createDiv({ text: this.options.vaultPath, cls: 'hugo-muted hugo-mb' });
 
-    const raw = await this.app.vault.adapter.read(this.vaultPath);
-    const parsed = parseMarkdownDocument(raw);
-    if (parsed.parseError) {
-      contentEl.createDiv({
-        text: `无法解析当前 Front Matter：${parsed.parseError}`,
-        cls: 'hugo-error-banner'
-      });
-      return;
-    }
-
-    this.fm = { ...parsed.frontMatter };
-    this.body = parsed.body;
-    this.format = parsed.format;
-    this.lineEnding = parsed.lineEnding;
-
-    this.customFields = Object.entries(this.fm)
-      .filter(([k]) => !KNOWN_STANDARD_KEYS.has(k))
-      .map(([key, val]) => ({
-        key,
-        value: typeof val === 'string' ? val : JSON.stringify(val)
-      }));
-
-    // Standard Hugo fields
     new Setting(contentEl).setName('标题 (title)').addText((t) =>
       t.setValue(String(this.fm.title ?? '')).onChange((v) => {
         this.fm.title = v;
@@ -95,8 +109,8 @@ export class FrontMatterModal extends Modal {
       )
       .addButton((b) =>
         b.setButtonText('现在').onClick(() => {
-          this.fm.date = formatHugoDate(new Date(), this.timeZone || 'UTC');
-          void this.onOpen();
+          this.fm.date = formatHugoDate(new Date(), this.options.timeZone || 'UTC');
+          this.render();
         })
       );
 
@@ -109,8 +123,8 @@ export class FrontMatterModal extends Modal {
       )
       .addButton((b) =>
         b.setButtonText('设为现在').onClick(() => {
-          this.fm.lastmod = formatHugoDate(new Date(), this.timeZone || 'UTC');
-          void this.onOpen();
+          this.fm.lastmod = formatHugoDate(new Date(), this.options.timeZone || 'UTC');
+          this.render();
         })
       );
 
@@ -126,33 +140,25 @@ export class FrontMatterModal extends Modal {
       })
     );
 
-    new Setting(contentEl)
-      .setName('标签 (tags，逗号分隔)')
-      .addText((t) =>
-        t
-          .setValue(Array.isArray(this.fm.tags) ? this.fm.tags.join(', ') : '')
-          .onChange((v) => {
-            const list = v
-              .split(/[,，]/)
-              .map((s) => s.trim())
-              .filter(Boolean);
-            this.fm.tags = list;
-          })
-      );
+    renderTaxonomyPicker(contentEl, {
+      label: '标签 (tags)',
+      placeholder: '输入新标签名（回车添加）',
+      existingOptions: this.options.existingTags ?? [],
+      selected: Array.isArray(this.fm.tags) ? this.fm.tags.map(String) : [],
+      onChange: (next) => {
+        this.fm.tags = next;
+      }
+    });
 
-    new Setting(contentEl)
-      .setName('分类 (categories，逗号分隔)')
-      .addText((t) =>
-        t
-          .setValue(Array.isArray(this.fm.categories) ? this.fm.categories.join(', ') : '')
-          .onChange((v) => {
-            const list = v
-              .split(/[,，]/)
-              .map((s) => s.trim())
-              .filter(Boolean);
-            this.fm.categories = list;
-          })
-      );
+    renderTaxonomyPicker(contentEl, {
+      label: '分类 (categories)',
+      placeholder: '输入新分类名（回车添加）',
+      existingOptions: this.options.existingCategories ?? [],
+      selected: Array.isArray(this.fm.categories) ? this.fm.categories.map(String) : [],
+      onChange: (next) => {
+        this.fm.categories = next;
+      }
+    });
 
     new Setting(contentEl).setName('摘要 (summary)').addTextArea((a) => {
       a.inputEl.rows = 2;
@@ -173,8 +179,7 @@ export class FrontMatterModal extends Modal {
           })
       );
 
-    // PaperMod optional section
-    if (this.preset === 'papermod') {
+    if (this.options.preset === 'papermod') {
       contentEl.createEl('h3', { text: 'PaperMod 扩展字段' });
 
       new Setting(contentEl).setName('显示目录 (ShowToc)').addToggle((t) =>
@@ -208,7 +213,6 @@ export class FrontMatterModal extends Modal {
         );
     }
 
-    // Arbitrary custom theme fields (keeps plugin universal across ANY Hugo theme)
     contentEl.createEl('h3', { text: '自定义扩展字段（适配任意 Hugo 主题）' });
     const customContainer = contentEl.createDiv();
     const renderCustom = () => {
@@ -244,7 +248,6 @@ export class FrontMatterModal extends Modal {
       })
     );
 
-    // Save / Cancel
     new Setting(contentEl)
       .addButton((b) => b.setButtonText('取消').onClick(() => this.close()))
       .addButton((b) =>
@@ -252,7 +255,6 @@ export class FrontMatterModal extends Modal {
           .setButtonText('保存 Front Matter')
           .setCta()
           .onClick(async () => {
-            // Merge custom fields back
             const nextFm: HugoFrontMatter = {};
             for (const [k, v] of Object.entries(this.fm)) {
               if (KNOWN_STANDARD_KEYS.has(k) && v !== undefined) {
@@ -268,9 +270,9 @@ export class FrontMatterModal extends Modal {
               format: this.format,
               lineEnding: this.lineEnding
             });
-            await this.app.vault.adapter.write(this.vaultPath, updated);
+            await this.app.vault.adapter.write(this.options.vaultPath, updated);
             new Notice('Front Matter 已更新');
-            this.onSaved?.();
+            this.options.onSaved?.();
             this.close();
           })
       );

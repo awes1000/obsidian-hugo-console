@@ -34,6 +34,7 @@ export default class HugoBlogConsolePlugin extends Plugin {
 
   private cachedIndex: VaultIndex | null = null;
   private statusBarEl: HTMLElement | null = null;
+  private visibilityStyleEl: HTMLStyleElement | null = null;
   private autoSyncTimer: number | null = null;
   private lintTimer: number | null = null;
 
@@ -117,12 +118,66 @@ export default class HugoBlogConsolePlugin extends Plugin {
 
     this.app.workspace.onLayoutReady(() => {
       this.scheduleActiveFileLint();
+      this.applyNonWritingVisibility();
     });
   }
 
   onunload(): void {
     if (this.autoSyncTimer !== null) window.clearTimeout(this.autoSyncTimer);
     if (this.lintTimer !== null) window.clearTimeout(this.lintTimer);
+    this.visibilityStyleEl?.remove();
+    this.visibilityStyleEl = null;
+  }
+
+  applyNonWritingVisibility(): void {
+    const styleId = 'hugo-console-visibility-style';
+    if (!this.visibilityStyleEl) {
+      const existing = document.getElementById(styleId);
+      if (existing instanceof HTMLStyleElement) {
+        this.visibilityStyleEl = existing;
+      } else {
+        this.visibilityStyleEl = document.createElement('style');
+        this.visibilityStyleEl.id = styleId;
+        document.head.appendChild(this.visibilityStyleEl);
+      }
+    }
+
+    if (!this.settings.hideNonWritingFiles) {
+      this.visibilityStyleEl.textContent = '';
+      return;
+    }
+
+    const selectors: string[] = [];
+    for (const folder of this.settings.hiddenNonWritingFolders) {
+      const safe = folder.replace(/["\\]/g, '');
+      if (!safe) continue;
+      selectors.push(`.nav-folder:has(> .nav-folder-title[data-path="${safe}"])`);
+    }
+
+    if (this.settings.hideAuxiliaryContentPages) {
+      selectors.push(
+        '.nav-folder:has(> .nav-folder-title[data-path="content/tags"])',
+        '.nav-folder:has(> .nav-folder-title[data-path="content/categories"])',
+        '.nav-file:has(> .nav-file-title[data-path="content/archives.md"])',
+        '.nav-file:has(> .nav-file-title[data-path="content/search.md"])',
+        '.nav-file:has(> .nav-file-title[data-path$="/_index.md"])',
+        '.nav-file:has(> .nav-file-title[data-path="content/_index.md"])'
+      );
+    }
+
+    this.visibilityStyleEl.textContent =
+      selectors.length > 0 ? `${selectors.join(',\n')} {\n  display: none !important;\n}\n` : '';
+  }
+
+  async toggleHideNonWritingFiles(): Promise<void> {
+    this.settings.hideNonWritingFiles = !this.settings.hideNonWritingFiles;
+    await this.saveSettings();
+    this.applyNonWritingVisibility();
+    new Notice(
+      this.settings.hideNonWritingFiles
+        ? '已隐藏与日常写作无关的站点目录（仍可在 Hugo 控制台“站点与配置”中管理）'
+        : '已恢复显示全部站点目录'
+    );
   }
 
   async loadSettings(): Promise<void> {
@@ -276,6 +331,12 @@ export default class HugoBlogConsolePlugin extends Plugin {
     });
 
     this.addCommand({
+      id: 'toggle-hide-non-writing-files',
+      name: 'Hugo: 切换隐藏/显示非写作目录',
+      callback: () => void this.toggleHideNonWritingFiles()
+    });
+
+    this.addCommand({
       id: 'edit-front-matter',
       name: 'Hugo: 编辑当前文章 Front Matter',
       checkCallback: (checking) => {
@@ -284,13 +345,14 @@ export default class HugoBlogConsolePlugin extends Plugin {
         if (!valid) return false;
         if (!checking && file) {
           void this.getVaultIndex().then((idx) => {
-            new FrontMatterModal(
-              this.app,
-              file.path,
-              this.settings.frontMatterPreset,
-              this.settings.timeZone || idx.siteProfile.timeZone || 'UTC',
-              () => void this.refreshOpenConsoleViews()
-            ).open();
+            new FrontMatterModal(this.app, {
+              vaultPath: file.path,
+              preset: this.settings.frontMatterPreset,
+              timeZone: this.settings.timeZone || idx.siteProfile.timeZone || 'UTC',
+              existingTags: Array.from(idx.tags.keys()),
+              existingCategories: Array.from(idx.categories.keys()),
+              onSaved: () => void this.refreshOpenConsoleViews()
+            }).open();
           });
         }
         return true;

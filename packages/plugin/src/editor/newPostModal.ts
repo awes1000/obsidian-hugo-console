@@ -7,6 +7,7 @@ import {
   type HugoSiteProfile
 } from '@hugo-console/shared';
 import { createHugoPost } from '../vault/bundleOps.js';
+import { renderTaxonomyPicker } from './taxonomyPicker.js';
 
 export interface NewPostModalContext {
   siteProfile: HugoSiteProfile;
@@ -27,8 +28,8 @@ export class NewPostModal extends Modal {
   private slugManuallyEdited = false;
   private usePageBundle: boolean;
   private draft = true;
-  private tagsInput = '';
-  private categoriesInput = '';
+  private selectedTags: string[] = [];
+  private selectedCategories: string[] = [];
   private summary = '';
   private preset: FrontMatterPreset;
 
@@ -135,31 +136,27 @@ export class NewPostModal extends Modal {
         })
       );
 
-    new Setting(contentEl)
-      .setName('标签 (Tags)')
-      .setDesc(
-        this.ctx.existingTags.length > 0
-          ? `逗号分隔。已有标签：${this.ctx.existingTags.slice(0, 10).join(', ')}`
-          : '多个标签用英文或中文逗号分隔'
-      )
-      .addText((text) =>
-        text.setPlaceholder('随笔, 技术').onChange((val) => {
-          this.tagsInput = val;
-        })
-      );
+    renderTaxonomyPicker(contentEl, {
+      label: '标签 (Tags)',
+      description: '从下拉列表选择已有标签，或选最后一项新建标签',
+      placeholder: '输入新标签名（回车添加，支持逗号批量）',
+      existingOptions: this.ctx.existingTags,
+      selected: this.selectedTags,
+      onChange: (next) => {
+        this.selectedTags = next;
+      }
+    });
 
-    new Setting(contentEl)
-      .setName('分类 (Categories)')
-      .setDesc(
-        this.ctx.existingCategories.length > 0
-          ? `逗号分隔。已有分类：${this.ctx.existingCategories.slice(0, 10).join(', ')}`
-          : '多个分类用逗号分隔'
-      )
-      .addText((text) =>
-        text.setPlaceholder('笔记').onChange((val) => {
-          this.categoriesInput = val;
-        })
-      );
+    renderTaxonomyPicker(contentEl, {
+      label: '分类 (Categories)',
+      description: '从下拉列表选择已有分类，或选最后一项新建分类',
+      placeholder: '输入新分类名（回车添加，支持逗号批量）',
+      existingOptions: this.ctx.existingCategories,
+      selected: this.selectedCategories,
+      onChange: (next) => {
+        this.selectedCategories = next;
+      }
+    });
 
     new Setting(contentEl)
       .setName('摘要 (Summary，可选)')
@@ -201,20 +198,14 @@ export class NewPostModal extends Modal {
               return;
             }
             try {
-              const splitList = (s: string) =>
-                s
-                  .split(/[,，]/)
-                  .map((x) => x.trim())
-                  .filter(Boolean);
-
               const file = await createHugoPost(this.app, {
                 title: this.title.trim() || cleanSlug,
                 section: this.section,
                 slug: cleanSlug,
                 usePageBundle: this.usePageBundle,
                 draft: this.draft,
-                tags: splitList(this.tagsInput),
-                categories: splitList(this.categoriesInput),
+                tags: this.selectedTags,
+                categories: this.selectedCategories,
                 summary: this.summary.trim() || undefined,
                 timeZone: this.ctx.timeZone || this.ctx.siteProfile.timeZone || 'UTC',
                 preset: this.preset

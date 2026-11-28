@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildSiteProfile,
+  patchHugoConfig,
   patchYamlConfig,
   validateHugoConfig
 } from '../src/siteConfig.js';
@@ -89,6 +90,23 @@ colorScheme = "ocean"
     expect(patched).toContain('# Site comment');
     expect(patched).toContain('New Title');
     expect(patched).toContain('new desc');
+
+    // TOML and JSON patching
+    const tomlPatched = patchHugoConfig('title = "Old"\n[params]\ndescription = "a"\n', 'toml', [
+      { path: ['title'], value: 'Updated TOML' },
+      { path: ['params', 'ShowToc'], value: true }
+    ]);
+    expect(tomlPatched).toContain('Updated TOML');
+    expect(tomlPatched).toContain('ShowToc = true');
+
+    const jsonPatched = patchHugoConfig('{"title":"Old"}', 'json', [
+      { path: ['title'], value: 'Updated JSON' },
+      { path: ['markup', 'goldmark', 'renderer', 'unsafe'], value: true }
+    ]);
+    expect(JSON.parse(jsonPatched)).toEqual({
+      title: 'Updated JSON',
+      markup: { goldmark: { renderer: { unsafe: true } } }
+    });
   });
 });
 
