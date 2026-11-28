@@ -13,7 +13,7 @@ await esbuild.build({
   outfile: path.resolve(__dirname, 'dist/server.mjs'),
   sourcemap: true,
   banner: {
-    js: '#!/usr/bin/env node\n'
+    js: '#!/usr/bin/env node\nimport { createRequire as __hugoCreateRequire } from "node:module";\nconst require = __hugoCreateRequire(import.meta.url);\n'
   },
   external: []
 });
