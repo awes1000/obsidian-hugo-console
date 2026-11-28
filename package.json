@@ -1,6 +1,7 @@
 {
   "name": "obsidian-hugo-console",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Universal Obsidian Hugo Console plugin and companion server-side deployment agent",
   "workspaces": [
