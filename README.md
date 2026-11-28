@@ -32,25 +32,21 @@
 
 ## 快速部署
 
-### 1. 服务端 Agent 部署（根目录一键安装脚本）
+### 1. 服务端 Agent 部署（一条指令，交互式选择模式）
 
-项目根目录提供独立安装脚本 [install-agent.sh](./install-agent.sh)，支持 **裸机 systemd**、**Docker 一体化（Agent + Hugo）** 与 **Hugo 独立 Docker 容器** 三种模式：
+在 Linux 服务器上运行下面**一条指令**即可启动交互式安装向导（在脚本中按提示选择 `Docker 一体化`、`Hugo 独立容器` 或 `裸机 systemd`，自动生成 64 位随机密钥并输出 Obsidian 插件 `data.json` 样板）：
 
 ```bash
-# 模式 A：Docker 一体化部署（推荐，镜像内含 Node 22 + Hugo Extended + Git）
-curl -fsSL https://raw.githubusercontent.com/awes1000/obsidian-hugo-console/main/install-agent.sh \
-  | sudo bash -s -- --mode docker --src /opt/blog/src --url https://sync.example.com
-
-# 模式 B：Hugo 已运行在独立 Docker 容器中（Agent 通过 docker-exec 联动）
-curl -fsSL https://raw.githubusercontent.com/awes1000/obsidian-hugo-console/main/install-agent.sh \
-  | sudo bash -s -- --mode docker-external-hugo --src /opt/blog/src --site /opt/blog/www --url https://sync.example.com
-
-# 模式 C：传统裸机 systemd 部署（需宿主机已装 Node 20+ 与 hugo）
-curl -fsSL https://raw.githubusercontent.com/awes1000/obsidian-hugo-console/main/install-agent.sh \
-  | sudo bash -s -- --mode systemd --src /opt/blog/src --site /opt/blog/www --url https://sync.example.com
+curl -fsSL https://raw.githubusercontent.com/awes1000/obsidian-hugo-console/main/install-agent.sh | sudo bash
 ```
 
-安装完成后，脚本会自动打印生成的 **64 位随机密钥** 与 **Obsidian 插件 `data.json` 配置样板**。更多服务端部署与反向代理说明见 [packages/server/README.md](./packages/server/README.md)。
+> **中国大陆加速镜像**：若直连 GitHub 较慢或超时，请改用以下镜像指令（脚本内部也会自动探测 GitHub 连通性，连接较差时自动回退至 `https://ghfast.top/` 并完成源码与 Hugo 二进制拉取）：
+> ```bash
+> curl -fsSL https://ghfast.top/https://raw.githubusercontent.com/awes1000/obsidian-hugo-console/main/install-agent.sh | sudo bash
+> ```
+> 特别致谢 **[ghfast.top](https://ghfast.top)** 镜像站提供者为开源社区提供稳定的 GitHub 访问加速服务。
+
+更多进阶参数与 Nginx/Caddy 反向代理配置见 [packages/server/README.md](./packages/server/README.md)。
 
 ---
 
@@ -96,6 +92,10 @@ npm run local:verify
 ## AI 生成声明
 
 本项目代码、测试套件、Docker 编排模板及文档均由 AI 辅助生成，遵循透明开源原则。
+
+## 致谢
+
+- 感谢 **[ghfast.top](https://ghfast.top)** 提供免费稳定的 GitHub 加速镜像服务，改善中国大陆地区的部署下载体验。
 
 ## 开源协议
 

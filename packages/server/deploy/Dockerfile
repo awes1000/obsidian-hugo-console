@@ -14,6 +14,8 @@ ARG TARGETARCH=amd64
 ARG INSTALL_HUGO=true
 ARG HUGO_VERSION=0.146.0
 ARG INSTALL_DOCKER_CLI=false
+# Optional GitHub mirror prefix (e.g. https://ghfast.top/) for mainland China networks
+ARG GH_PROXY=""
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
@@ -26,7 +28,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN if [ "$INSTALL_HUGO" = "true" ]; then \
       ARCH="$TARGETARCH"; \
       [ "$ARCH" = "arm64" ] || ARCH="amd64"; \
-      curl -fsSL "https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}/hugo_extended_${HUGO_VERSION}_linux-${ARCH}.tar.gz" \
+      if [ -n "$GH_PROXY" ]; then \
+        echo "Using GitHub mirror ${GH_PROXY} (thanks to ghfast.top)"; \
+      fi; \
+      curl -fsSL "${GH_PROXY}https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}/hugo_extended_${HUGO_VERSION}_linux-${ARCH}.tar.gz" \
         -o /tmp/hugo.tar.gz \
       && tar -xzf /tmp/hugo.tar.gz -C /usr/local/bin hugo \
       && chmod +x /usr/local/bin/hugo \

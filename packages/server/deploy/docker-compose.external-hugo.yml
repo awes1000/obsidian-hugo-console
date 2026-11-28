@@ -36,9 +36,9 @@ services:
       HUGO_SITE_DIR: "/blog/site"
       HUGO_DATA_DIR: "/data"
       HUGO_OUTPUT_MODE: "releases"
-      # Delegate `hugo` execution into the sibling `hugo-builder` container with path mapping
+      # Delegate `hugo` execution into the sibling Hugo container with path mapping
       HUGO_BUILD_MODE: "docker-exec"
-      HUGO_DOCKER_CONTAINER: "hugo-builder"
+      HUGO_DOCKER_CONTAINER: "${HUGO_DOCKER_CONTAINER:-hugo-builder}"
       HUGO_DOCKER_SRC_DIR: "/src"
       HUGO_DOCKER_OUTPUT_DIR: "/site"
       HUGO_KEEP_RELEASES: "5"
