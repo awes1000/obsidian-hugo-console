@@ -1,0 +1,18 @@
+[Unit]
+Description=Hugo Console Agent (Obsidian Sync & Build Management API)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/hugo-console-agent.env
+ExecStart=/usr/bin/node /opt/hugo-console-agent/server.mjs
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,7 @@
+# Generic Caddyfile example for Hugo Console Agent
+
+sync.example.com {
+    handle /api/v1/* {
+        reverse_proxy 127.0.0.1:8082
+    }
+}
